@@ -1,208 +1,456 @@
 <section class="home">
-  <header class="hero">
-    <div>
-      <p class="hero-date">{{ hoy | date: "EEEE, d 'de' MMMM 'de' y" }}</p>
+  <!-- Hero ejecutivo -->
+  <header class="hero-banner">
+    <div class="hero-copy">
+      <span class="hero-date">{{ hoy | date: "EEEE, d 'de' MMMM 'de' y" }}</span>
       @if (usuario(); as u) {
         <h1>Hola, {{ u.nombres }}</h1>
         <p class="hero-sub">
-          Resumen operativo de tu espacio en <strong>Empresa #{{ u.empresa_id }}</strong> ·
-          Sucursal #{{ u.sucursal_id }}.
+          <strong>{{ data()?.empresaNombre ?? ('Empresa #' + u.empresa_id) }}</strong>
+          @if (data()?.empresaNit) {
+            <span class="sep">·</span>
+            <span>NIT {{ data()!.empresaNit }}</span>
+          }
+          <span class="sep">·</span>
+          <span>Sucursal #{{ u.sucursal_id }}</span>
         </p>
+        @if (u.roles && u.roles.length > 0) {
+          <div class="role-chips">
+            @for (rol of u.roles; track rol) {
+              <span class="role-chip">{{ rol }}</span>
+            }
+          </div>
+        }
       } @else {
-        <h1>Panel principal</h1>
+        <h1>Centro de Control Tesserak</h1>
       }
     </div>
 
     <div class="hero-actions">
-      <button type="button" class="btn-secondary" (click)="recargar()" [disabled]="loading()">
+      <button type="button" class="btn-ghost" (click)="recargar()" [disabled]="loading()">
         @if (loading()) {
           Actualizando...
         } @else {
           Actualizar datos
         }
       </button>
-      <a class="btn-primary" routerLink="/crm">Ir al CRM</a>
+      @if (access().ventas) {
+        <a class="btn-hero-primary" routerLink="/ventas">Ir a Ventas</a>
+      }
+      @if (access().crm) {
+        <a class="btn-hero-secondary" routerLink="/crm/leads">Ir al CRM</a>
+      }
     </div>
   </header>
 
   @if (!loading() && data() && !data()!.backendDisponible) {
     <div class="notice-banner" role="status">
-      No se pudieron obtener métricas en vivo del backend (<code>localhost:8080</code>). Cuando la
-      API esté conectada a PostgreSQL, los indicadores se cargarán automáticamente.
+      No se pudieron obtener métricas en vivo del backend (<code>localhost:8080</code>). Verifica
+      que la API esté en ejecución.
     </div>
   }
 
-  <!-- KPIs principales -->
+  <!-- KPIs Ejecutivos Multi-Módulo -->
   <div class="kpi-grid">
-    <article class="kpi-card">
-      <span class="kpi-label">Leads en CRM</span>
-      <strong class="kpi-value">{{ data()?.crm?.total_leads ?? 0 }}</strong>
-      <span class="kpi-meta">
-        Conversión: {{ (data()?.crm?.tasa_conversion_pct ?? 0) | number: '1.0-1' }}%
-        ({{ data()?.crm?.leads_convertidos ?? 0 }} ganados)
-      </span>
-    </article>
+    @if (access().ventas) {
+      <a class="kpi-card accent-emerald" routerLink="/ventas">
+        <div class="kpi-head">
+          <span class="kpi-label">Ventas acumuladas</span>
+          <span class="kpi-tag emerald">VENTAS</span>
+        </div>
+        <strong class="kpi-value">
+          {{ (data()?.ventas?.totalFacturado ?? 0) | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}
+        </strong>
+        <span class="kpi-meta">
+          {{ data()?.ventas?.totalRegistros ?? 0 }} registradas ·
+          {{ data()?.ventas?.ventasPagadas ?? 0 }} pagadas
+        </span>
+      </a>
+    }
 
-    <article class="kpi-card">
-      <span class="kpi-label">Valor estimado pipeline</span>
-      <strong class="kpi-value">
-        {{ (data()?.crm?.valor_estimado_total ?? 0) | currency: 'USD' : 'symbol' : '1.0-0' }}
-      </strong>
-      <span class="kpi-meta">Suma de oportunidades activas</span>
-    </article>
+    @if (access().compras) {
+      <a class="kpi-card accent-rose" routerLink="/compras">
+        <div class="kpi-head">
+          <span class="kpi-label">Compras registradas</span>
+          <span class="kpi-tag rose">COMPRAS</span>
+        </div>
+        <strong class="kpi-value">
+          {{ (data()?.compras?.totalComprado ?? 0) | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}
+        </strong>
+        <span class="kpi-meta">
+          {{ data()?.compras?.totalRegistros ?? 0 }} órdenes en el historial
+        </span>
+      </a>
+    }
 
-    <article class="kpi-card">
-      <span class="kpi-label">Actividades pendientes</span>
-      <strong class="kpi-value">{{ data()?.crm?.actividades_pendientes ?? 0 }}</strong>
-      <span class="kpi-meta" [class.danger]="(data()?.crm?.actividades_vencidas ?? 0) > 0">
-        {{ data()?.crm?.actividades_vencidas ?? 0 }} vencidas
-      </span>
-    </article>
+    @if (access().inventario || access().productos) {
+      <a class="kpi-card accent-sky" [routerLink]="access().inventario ? '/inventario' : '/productos/catalogo'">
+        <div class="kpi-head">
+          <span class="kpi-label">Valor de inventario</span>
+          <span class="kpi-tag sky">INVENTARIO</span>
+        </div>
+        <strong class="kpi-value">
+          {{ (data()?.inventario?.valorTotalStock ?? 0) | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}
+        </strong>
+        <span class="kpi-meta">
+          {{ data()?.inventario?.unidadesTotales ?? 0 | number: '1.0-0' }} uds ·
+          {{ data()?.totalProductos ?? 0 }} artículos en catálogo
+        </span>
+      </a>
+    }
 
-    <article class="kpi-card">
-      <span class="kpi-label">Usuarios activos</span>
-      <strong class="kpi-value">{{ data()?.totalUsuarios ?? '—' }}</strong>
-      <span class="kpi-meta">
-        {{ data()?.totalEmpresas ?? '—' }} empresas registradas
-      </span>
-    </article>
+    @if (access().crm) {
+      <a class="kpi-card accent-indigo" routerLink="/crm/leads">
+        <div class="kpi-head">
+          <span class="kpi-label">Leads y pipeline CRM</span>
+          <span class="kpi-tag indigo">CRM</span>
+        </div>
+        <strong class="kpi-value">{{ data()?.crm?.total_leads ?? 0 }}</strong>
+        <span class="kpi-meta" [class.danger]="(data()?.crm?.actividades_vencidas ?? 0) > 0">
+          Conversión {{ (data()?.crm?.tasa_conversion_pct ?? 0) | number: '1.0-1' }}% ·
+          {{ data()?.crm?.actividades_vencidas ?? 0 }} act. vencidas
+        </span>
+      </a>
+    }
+
+    @if (access().lealtad) {
+      <a class="kpi-card accent-violet" routerLink="/lealtad">
+        <div class="kpi-head">
+          <span class="kpi-label">Puntos de lealtad</span>
+          <span class="kpi-tag violet">LEALTAD</span>
+        </div>
+        <strong class="kpi-value">
+          {{ (data()?.lealtad?.saldoPuntosTotal ?? 0) | number: '1.0-0' }} pts
+        </strong>
+        <span class="kpi-meta">
+          {{ data()?.lealtad?.cuentasActivas ?? 0 }} cuentas activas ·
+          {{ data()?.lealtad?.programas?.length ?? 0 }} programas
+        </span>
+      </a>
+    }
+
+    @if (access().terceros || access().operacion) {
+      <a class="kpi-card accent-amber" [routerLink]="access().terceros ? '/terceros' : '/usuarios'">
+        <div class="kpi-head">
+          <span class="kpi-label">Terceros y equipo</span>
+          <span class="kpi-tag amber">DIRECTORIO</span>
+        </div>
+        <strong class="kpi-value">{{ data()?.totalTerceros ?? '—' }}</strong>
+        <span class="kpi-meta">
+          Clientes y proveedores · {{ data()?.totalUsuarios ?? '—' }} usuarios activos
+        </span>
+      </a>
+    }
   </div>
 
   <!-- Contenido principal en 2 columnas -->
   <div class="content-grid">
+    <!-- Columna principal -->
     <div class="col-main">
-      <!-- Embudo comercial -->
+      <!-- Últimas ventas -->
+      @if (access().ventas) {
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Últimas ventas</h2>
+              <p>Actividad reciente de facturación y puntos redimidos</p>
+            </div>
+            <a class="link-action" routerLink="/ventas">Ver todas →</a>
+          </div>
+
+          @if (data()?.ventas?.recientes?.length) {
+            <div class="table-scroll">
+              <table class="mini-table">
+                <thead>
+                  <tr>
+                    <th>Documento</th>
+                    <th>Cliente</th>
+                    <th>Fecha</th>
+                    <th>Estado</th>
+                    <th class="num">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (v of data()!.ventas!.recientes; track v.id) {
+                    <tr>
+                      <td>
+                        <span class="doc-code">{{ v.consecutivo }}</span>
+                        @if (v.puntos_redimidos && v.puntos_redimidos > 0) {
+                          <span class="pts-chip">-{{ v.puntos_redimidos }} pts</span>
+                        }
+                      </td>
+                      <td class="ellipsis">{{ v.cliente_nombre || 'Consumidor Final' }}</td>
+                      <td class="muted">{{ v.fecha_venta | date: 'dd/MM/yyyy' }}</td>
+                      <td>
+                        <span class="status-pill" [class]="badgeEstadoClass(v.estado)">
+                          {{ v.estado }}
+                        </span>
+                      </td>
+                      <td class="num strong">
+                        {{ v.total | currency: (v.moneda_codigo || 'COP') : 'symbol-narrow' : '1.0-0' }}
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <div class="empty-state">
+              Aún no hay ventas registradas. Crea tu primera factura desde el módulo de
+              <a routerLink="/ventas">Ventas</a>.
+            </div>
+          }
+        </section>
+      }
+
+      <!-- Embudo comercial CRM -->
+      @if (access().crm) {
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Embudo comercial (CRM)</h2>
+              <p>
+                Valor estimado del pipeline:
+                <strong>
+                  {{ (data()?.crm?.valor_estimado_total ?? 0) | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}
+                </strong>
+              </p>
+            </div>
+            <a class="link-action" routerLink="/crm/leads">Ver CRM →</a>
+          </div>
+
+          @if (data()?.crm?.por_etapa?.length) {
+            <div class="pipeline-list">
+              @for (etapa of data()!.crm!.por_etapa; track etapa.estado_id) {
+                <div class="pipeline-row">
+                  <div class="pipeline-meta">
+                    <span class="pipeline-name">
+                      {{ etapa.nombre }}
+                      @if (etapa.es_estado_final) {
+                        <span class="tag-final">Final</span>
+                      }
+                    </span>
+                    <span class="pipeline-stats">
+                      <strong>{{ etapa.cantidad }}</strong> leads ·
+                      {{ etapa.valor_estimado | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}
+                    </span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" [style.width.%]="porcentajeEtapa(etapa.cantidad)"></div>
+                  </div>
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="empty-state">
+              Aún no hay etapas con leads en el CRM. Administra tus prospectos en
+              <a routerLink="/crm/leads">Leads</a>.
+            </div>
+          }
+
+          @if (data()?.crm?.por_temperatura?.length) {
+            <div class="temp-strip">
+              @for (t of data()!.crm!.por_temperatura; track t.temperatura) {
+                <div class="temp-chip-box">
+                  <span class="temp-badge" [class]="t.temperatura.toLowerCase()">
+                    {{ t.temperatura }}
+                  </span>
+                  <span><strong>{{ t.cantidad }}</strong> leads</span>
+                </div>
+              }
+            </div>
+          }
+        </section>
+      }
+
+      <!-- Accesos rápidos a todos los módulos activos -->
       <section class="panel">
         <div class="panel-header">
           <div>
-            <h2>Embudo comercial (CRM)</h2>
-            <p>Distribución de leads por etapa del pipeline</p>
+            <h2>Tus módulos activos</h2>
+            <p>Acceso directo a las áreas habilitadas para tu empresa y rol</p>
           </div>
-          <a class="link-action" routerLink="/crm">Ver CRM →</a>
-        </div>
-
-        @if (data()?.crm?.por_etapa?.length) {
-          <div class="pipeline-list">
-            @for (etapa of data()!.crm!.por_etapa; track etapa.estado_id) {
-              <div class="pipeline-row">
-                <div class="pipeline-meta">
-                  <span class="pipeline-name">
-                    {{ etapa.nombre }}
-                    @if (etapa.es_estado_final) {
-                      <span class="tag-final">Final</span>
-                    }
-                  </span>
-                  <span class="pipeline-stats">
-                    <strong>{{ etapa.cantidad }}</strong> leads ·
-                    {{ etapa.valor_estimado | currency: 'USD' : 'symbol' : '1.0-0' }}
-                  </span>
-                </div>
-                <div class="progress-track">
-                  <div class="progress-fill" [style.width.%]="porcentajeEtapa(etapa.cantidad)"></div>
-                </div>
-              </div>
-            }
-          </div>
-        } @else {
-          <div class="empty-state">
-            Aún no hay etapas configuradas en el CRM para esta empresa. Crea tus etapas en
-            <code>/api/v1/crm/estados</code> para visualizar el embudo aquí.
-          </div>
-        }
-      </section>
-
-      <!-- Módulos de Tesserak -->
-      <section class="panel">
-        <div class="panel-header">
-          <div>
-            <h2>Módulos de Tesserak</h2>
-            <p>Accesos rápidos a las áreas funcionales de la plataforma</p>
-          </div>
+          <span class="count-badge">{{ modulosDisponibles().length }} módulos</span>
         </div>
 
         <div class="modules-grid">
-          @for (m of modulos; track m.titulo) {
-            @if (m.route) {
-              <a class="module-card active" [routerLink]="m.route">
-                <div class="module-top">
-                  <h3>{{ m.titulo }}</h3>
-                  <span class="pill ok">{{ m.estado }}</span>
-                </div>
-                <p>{{ m.descripcion }}</p>
-              </a>
-            } @else {
-              <div class="module-card disabled">
-                <div class="module-top">
-                  <h3>{{ m.titulo }}</h3>
-                  <span class="pill soon">{{ m.estado }}</span>
-                </div>
-                <p>{{ m.descripcion }}</p>
+          @for (m of modulosDisponibles(); track m.id) {
+            <a class="module-card" [class]="'mod-' + m.accent" [routerLink]="m.route">
+              <div class="module-top">
+                <span class="module-cat">{{ m.categoria }}</span>
+                @if (m.metrica) {
+                  <span class="module-metric">{{ m.metrica }}</span>
+                }
               </div>
-            }
+              <h3>{{ m.titulo }}</h3>
+              <p>{{ m.descripcion }}</p>
+            </a>
           }
         </div>
       </section>
     </div>
 
+    <!-- Columna lateral -->
     <div class="col-side">
-      <!-- Temperatura de leads -->
-      <section class="panel">
-        <div class="panel-header">
-          <div>
-            <h2>Temperatura de leads</h2>
-            <p>Prioridad comercial actual</p>
+      <!-- Programa de Lealtad -->
+      @if (access().lealtad) {
+        <section class="panel panel-loyalty">
+          <div class="panel-header">
+            <div>
+              <h2>Lealtad y puntos</h2>
+              <p>Resumen de cuentas y programas adheridos</p>
+            </div>
+            <a class="link-action" routerLink="/lealtad">Operar →</a>
           </div>
-        </div>
 
-        @if (data()?.crm?.por_temperatura?.length) {
-          <ul class="temp-list">
-            @for (t of data()!.crm!.por_temperatura; track t.temperatura) {
-              <li>
-                <span class="temp-badge" [class]="t.temperatura.toLowerCase()">
-                  {{ t.temperatura }}
-                </span>
-                <span class="temp-count">{{ t.cantidad }} leads</span>
-                <span class="temp-value">
-                  {{ t.valor_estimado | currency: 'USD' : 'symbol' : '1.0-0' }}
-                </span>
-              </li>
+          @if (data()?.lealtad; as leal) {
+            <div class="loyalty-summary">
+              <div>
+                <span class="mini-label">Saldo circulante</span>
+                <strong class="loyalty-pts">{{ leal.saldoPuntosTotal | number: '1.0-0' }} pts</strong>
+              </div>
+              <div>
+                <span class="mini-label">Equivalente redimible</span>
+                <strong class="loyalty-val">
+                  {{ leal.valorEstimadoTotal | currency: 'COP' : 'symbol-narrow' : '1.0-0' }}
+                </strong>
+              </div>
+            </div>
+
+            @if (leal.programas.length > 0) {
+              <div class="program-tags">
+                @for (p of leal.programas; track p.id) {
+                  <span class="program-tag">
+                    {{ p.nombre }}
+                    @if (p.alcance === 'COALICION' || p.alcance === 'GLOBAL') {
+                      · Red
+                    }
+                  </span>
+                }
+              </div>
             }
-          </ul>
-        } @else {
-          <div class="empty-state">Sin leads clasificados todavía.</div>
-        }
-      </section>
 
-      <!-- Actividades pendientes -->
-      <section class="panel">
-        <div class="panel-header">
-          <div>
-            <h2>Próximas actividades</h2>
-            <p>Seguimientos pendientes del CRM</p>
+            @if (leal.topCuentas.length > 0) {
+              <ul class="compact-list">
+                @for (c of leal.topCuentas; track c.id) {
+                  <li>
+                    <div class="compact-main">
+                      <strong>{{ c.miembro_nombre || 'Miembro #' + c.miembro_id }}</strong>
+                      <span class="muted">{{ c.miembro_tipo_doc }} {{ c.miembro_num_doc }}</span>
+                    </div>
+                    <span class="pts-balance">{{ c.saldo_puntos | number: '1.0-0' }} pts</span>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <div class="empty-state">Aún no hay cuentas de lealtad registradas.</div>
+            }
+          } @else {
+            <div class="empty-state">Cargando estado del programa de lealtad...</div>
+          }
+        </section>
+      }
+
+      <!-- Alertas de Inventario -->
+      @if (access().inventario) {
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Control de stock</h2>
+              <p>Referencias con existencias bajas (≤ 5 uds)</p>
+            </div>
+            <a class="link-action" routerLink="/inventario">Inventario →</a>
           </div>
-        </div>
 
-        @if (data()?.actividades?.length) {
-          <ul class="activity-list">
-            @for (act of data()!.actividades; track act.id) {
-              <li class="activity-item">
-                <div class="activity-top">
-                  <span class="activity-type">{{ act.tipo_actividad }}</span>
-                  @if (act.fecha_vencimiento) {
-                    <span class="activity-due" [class.overdue]="estaVencida(act.fecha_vencimiento)">
-                      {{ act.fecha_vencimiento | date: 'dd/MM HH:mm' }}
+          @if (data()?.inventario?.bajoStock?.length) {
+            <ul class="compact-list">
+              @for (item of data()!.inventario!.bajoStock; track item.id) {
+                <li>
+                  <div class="compact-main">
+                    <strong>{{ item.articulo_nombre || item.articulo_codigo || ('Art #' + item.articulo_id) }}</strong>
+                    <span class="muted">{{ item.ubicacion_nombre || item.ubicacion_codigo }}</span>
+                  </div>
+                  <span class="stock-pill" [class.zero]="item.cantidad <= 0">
+                    {{ item.cantidad | number: '1.0-2' }} uds
+                  </span>
+                </li>
+              }
+            </ul>
+          } @else {
+            <div class="empty-state">
+              Sin alertas de stock bajo en tus bodegas activas.
+            </div>
+          }
+        </section>
+      }
+
+      <!-- Últimas compras -->
+      @if (access().compras) {
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Últimas compras</h2>
+              <p>Abastecimiento reciente a proveedores</p>
+            </div>
+            <a class="link-action" routerLink="/compras">Ver compras →</a>
+          </div>
+
+          @if (data()?.compras?.recientes?.length) {
+            <ul class="compact-list">
+              @for (c of data()!.compras!.recientes; track c.id) {
+                <li>
+                  <div class="compact-main">
+                    <strong>{{ c.consecutivo }}</strong>
+                    <span class="muted">
+                      {{ c.proveedor_nombre || 'Sin proveedor' }} · {{ c.fecha_compra | date: 'dd/MM' }}
                     </span>
-                  }
-                </div>
-                <p class="activity-title">{{ act.asunto }}</p>
-                <span class="activity-lead">Lead #{{ act.lead_id }}</span>
-              </li>
-            }
-          </ul>
-        } @else {
-          <div class="empty-state">No tienes actividades pendientes en este momento.</div>
-        }
-      </section>
+                  </div>
+                  <div class="compact-right">
+                    <strong>{{ c.total | currency: (c.moneda_codigo || 'COP') : 'symbol-narrow' : '1.0-0' }}</strong>
+                    <span class="status-pill mini" [class]="badgeEstadoClass(c.estado)">{{ c.estado }}</span>
+                  </div>
+                </li>
+              }
+            </ul>
+          } @else {
+            <div class="empty-state">Aún no hay compras registradas.</div>
+          }
+        </section>
+      }
+
+      <!-- Próximas actividades CRM -->
+      @if (access().crm) {
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Próximas actividades</h2>
+              <p>Seguimientos pendientes del CRM</p>
+            </div>
+            <a class="link-action" routerLink="/crm/leads">Abrir →</a>
+          </div>
+
+          @if (data()?.actividades?.length) {
+            <ul class="activity-list">
+              @for (act of data()!.actividades; track act.id) {
+                <li class="activity-item">
+                  <div class="activity-top">
+                    <span class="activity-type">{{ act.tipo_actividad }}</span>
+                    @if (act.fecha_vencimiento) {
+                      <span class="activity-due" [class.overdue]="estaVencida(act.fecha_vencimiento)">
+                        {{ act.fecha_vencimiento | date: 'dd/MM HH:mm' }}
+                      </span>
+                    }
+                  </div>
+                  <p class="activity-title">{{ act.asunto }}</p>
+                  <span class="activity-lead">Lead #{{ act.lead_id }}</span>
+                </li>
+              }
+            </ul>
+          } @else {
+            <div class="empty-state">No tienes actividades pendientes en este momento.</div>
+          }
+        </section>
+      }
     </div>
   </div>
 </section>
