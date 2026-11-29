@@ -79,8 +79,8 @@ erDiagram
 |---|---|---|---|
 | `empresas` | Implementada (`000001`) | Entidad raíz de cada tenant (`nombre_legal`, `razon_social`, `identificador_fiscal` único activo, datos de contacto y logo). | **Tenant Root + Soft Delete + Índice único parcial**. |
 | `sucursales` | Implementada (`000001`) | Sedes físicas o puntos de operación de una empresa. Expone `UNIQUE (id, empresa_id)` para FKs compuestas. | **Jerarquía de Tenant + Composite Key para aislamiento**. |
-| `modulos` | Diseñada | Catálogo de módulos funcionales de la plataforma (CRM, Inventario, Ventas, Lealtad, etc.). | **Catálogo de referencia / Feature registry**. |
-| `modulo_empresa` | Diseñada | Activa módulos contratados por cada empresa con su fecha de activación. | **Tabla puente N:M + Feature Flags por tenant**. |
+| `modulos` | Implementada (`000033`) | Catálogo de módulos funcionales de la plataforma (`CRM`, `VENTAS`, `LEALTAD`, `TERCEROS`, `PRODUCTOS`, `PRECIOS`, `COMPRAS`, `INVENTARIO`). | **Catálogo de referencia / Feature registry**. |
+| `modulo_empresa` | Implementada (`000033`) | Activa o desactiva módulos contratados por cada empresa desde el Backoffice (`fecha_activacion`, `fecha_desactivacion`, `updated_by_plataforma_id`). | **Tabla puente N:M + Feature Flags por tenant**. |
 
 ### 3.3 Seguridad, Usuarios y RBAC
 
@@ -257,11 +257,11 @@ Separa el plano de operación interna de Tesserak (**Control Plane**) del plano 
 
 | Tabla | Estado | Para qué sirve | Patrón de diseño |
 |---|---|---|---|
-| `plataforma_roles` | Diseñada *(en drawio)* | Roles internos del equipo Tesserak (`SUPER_ADMIN`, `ONBOARDING`, `SOPORTE`, `FACTURACION`). | **RBAC de Control Plane**. |
-| `plataforma_permisos` | Diseñada *(en drawio)* | Permisos granulares del Backoffice (`empresas:crear`, `usuarios:administrar`, `modulos:activar`, etc.). | **RBAC de Control Plane**. |
-| `plataforma_rol_permisos` | Diseñada *(en drawio)* | Tabla puente N:M entre roles y permisos de plataforma (`PK (rol_id, permiso_id)`). | **Tabla puente N:M (RBAC)**. |
-| `plataforma_usuarios` | Diseñada *(en drawio)* | Operadores internos de Tesserak (`uuid`, `rol_id`, `nombre_usuario`, `email` único activo, `password_hash`, `mfa_habilitado`, `mfa_secreto`, `activo`, `ultimo_login_at`, `created_by`, `deleted_at`). Autenticación y JWT independientes (`scope = platform`). | **Separación Control Plane / Data Plane + Soft Delete + MFA**. |
-| `plataforma_auditoria` | Diseñada *(en drawio)* | Registro inmutable de acciones administrativas del Backoffice (`plataforma_usuario_id`, `empresa_objetivo_id`, `accion`, `entidad_tipo`, `entidad_id`, `detalle_json`, `ip_origen`, `created_at`). | **Append-only Audit Log**. |
+| `plataforma_roles` | Implementada (`000032`) | Roles internos del equipo Tesserak (`SUPER_ADMIN`, `ONBOARDING`, `SOPORTE`, `FACTURACION`). | **RBAC de Control Plane**. |
+| `plataforma_permisos` | Implementada (`000032`) | Permisos granulares del Backoffice (`empresas:ver`, `empresas:crear`, `empresas:editar`, `modulos:administrar`, `planes:administrar`, `usuarios_plataforma:administrar`, `auditoria:ver`). | **RBAC de Control Plane**. |
+| `plataforma_rol_permisos` | Implementada (`000032`) | Tabla puente N:M entre roles y permisos de plataforma (`PK (rol_id, permiso_id)`). | **Tabla puente N:M (RBAC)**. |
+| `plataforma_usuarios` | Implementada (`000032`) | Operadores internos de Tesserak (`uuid`, `rol_id`, `nombre_usuario`, `email` único activo, `password_hash`, `mfa_habilitado`, `mfa_secreto`, `activo`, `ultimo_login_at`, `created_by`, `deleted_at`). Semilla inicial `SUPER_ADMIN`: **`ivanpalencia`** (`ivapabe3001@gmail.com`). Autenticación y JWT independientes (`BACKOFFICE_JWT_SECRET`, `scope = platform`). | **Separación Control Plane / Data Plane + Soft Delete + MFA**. |
+| `plataforma_auditoria` | Implementada (`000032`) | Registro inmutable de acciones administrativas del Backoffice (`plataforma_usuario_id`, `empresa_objetivo_id`, `accion`, `entidad_tipo`, `entidad_id`, `detalle_json`, `ip_origen`, `created_at`). | **Append-only Audit Log**. |
 
 #### Diagrama ER del Control Plane
 

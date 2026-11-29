@@ -16,9 +16,11 @@ export class AuthService {
 
   private readonly _token = signal<string | null>(this.readStorage(TOKEN_KEY));
   private readonly _usuario = signal<UsuarioAutenticado | null>(this.readStoredUser());
+  private readonly _motivoCierre = signal<string | null>(null);
 
   readonly token = this._token.asReadonly();
   readonly usuario = this._usuario.asReadonly();
+  readonly motivoCierre = this._motivoCierre.asReadonly();
   readonly isAuthenticated = computed(() => Boolean(this._token() && this._usuario()));
   readonly esAdministrador = computed(() => {
     const u = this._usuario();
@@ -85,6 +87,12 @@ export class AuthService {
   );
   readonly puedeAccederOperacion = computed(() => this.tieneAccesoOperativoCompleto());
 
+  tieneModuloActivo(codigo: string): boolean {
+    const mods = this._usuario()?.modulos_activos;
+    if (!mods || mods.length === 0) return true;
+    return mods.some((m) => m.toUpperCase() === codigo.toUpperCase());
+  }
+
   login(payload: LoginRequest, recordar = true): Observable<LoginResponse> {
     return this.http.post<LoginResponse>(`${environment.apiUrl}/auth/login`, payload).pipe(
       tap((res) => {
@@ -94,15 +102,21 @@ export class AuthService {
         storage.setItem(USER_KEY, JSON.stringify(res.usuario));
         this._token.set(res.access_token);
         this._usuario.set(res.usuario);
+        this._motivoCierre.set(null);
       }),
     );
   }
 
-  logout(): void {
+  logout(motivo?: string): void {
     this.clearStorage();
     this._token.set(null);
     this._usuario.set(null);
+    this._motivoCierre.set(motivo ?? null);
     void this.router.navigate(['/login']);
+  }
+
+  limpiarMotivoCierre(): void {
+    this._motivoCierre.set(null);
   }
 
   actualizarUsuarioLocal(parcial: Partial<UsuarioAutenticado>): void {

@@ -33,7 +33,8 @@ const tokenTTL = 12 * time.Hour
 
 var (
 	ErrCredencialesInvalidas = httpx.NewError(http.StatusUnauthorized, "credenciales_invalidas", "usuario/correo o contraseña incorrectos")
-	ErrUsuarioInactivo       = httpx.NewError(http.StatusForbidden, "usuario_inactivo", "el usuario se encuentra inactivo")
+	ErrUsuarioInactivo       = httpx.NewError(http.StatusForbidden, "usuario_inactivo", "Tu usuario se encuentra inactivo. Comunícate con el administrador de tu empresa.")
+	ErrEmpresaInactiva       = httpx.NewError(http.StatusForbidden, "empresa_inactiva", "La empresa a la que pertenece tu cuenta se encuentra suspendida o inactiva. Comunícate con el administrador de la plataforma.")
 	ErrEmpresaRequerida      = httpx.NewError(http.StatusConflict, "empresa_requerida", "el usuario o correo existe en varias empresas; indique el identificador fiscal de su empresa")
 	ErrIdentificadorVacio    = httpx.NewError(http.StatusBadRequest, "validacion", "debe indicar un correo electrónico o nombre de usuario")
 )
@@ -60,9 +61,10 @@ type UsuarioAutenticado struct {
 	EsAsesorComercial bool     `json:"es_asesor_comercial"`
 	EsGestorCompras   bool     `json:"es_gestor_compras"`
 	NombreUsuario     string   `json:"nombre_usuario"`
-	Nombres         string   `json:"nombres"`
-	Apellidos       string   `json:"apellidos"`
-	Email           string   `json:"email"`
+	Nombres           string   `json:"nombres"`
+	Apellidos         string   `json:"apellidos"`
+	Email             string   `json:"email"`
+	ModulosActivos    []string `json:"modulos_activos,omitempty"`
 }
 
 type LoginResponse struct {
@@ -117,6 +119,23 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (*LoginResponse, 
 	}
 	if !u.Activo {
 		return nil, ErrUsuarioInactivo
+	}
+
+	// Validar que la empresa a la que pertenece el usuario esté activa y no eliminada.
+	var empEstado struct {
+		Activo bool
+	}
+	empRes := s.db.WithContext(ctx).
+		Table("empresas").
+		Select("activo").
+		Where("id = ? AND deleted_at IS NULL", u.EmpresaID).
+		Limit(1).
+		Scan(&empEstado)
+	if empRes.Error != nil {
+		return nil, empRes.Error
+	}
+	if empRes.RowsAffected == 0 || !empEstado.Activo {
+		return nil, ErrEmpresaInactiva
 	}
 
 	// Consultar roles de sistema asignados al usuario
@@ -192,6 +211,16 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (*LoginResponse, 
 	now := time.Now().UTC()
 	_ = s.db.WithContext(ctx).Model(&u).UpdateColumn("ultimo_login_at", now).Error
 
+	// Consultar módulos activos contratados por la empresa (modulo_empresa)
+	var modulosActivos []string
+	_ = s.db.WithContext(ctx).
+		Table("modulo_empresa me").
+		Select("m.codigo").
+		Joins("JOIN modulos m ON m.id = me.modulo_id AND m.activo = TRUE").
+		Where("me.empresa_id = ? AND me.activo = TRUE", u.EmpresaID).
+		Order("m.orden ASC, m.id ASC").
+		Pluck("m.codigo", &modulosActivos).Error
+
 	claims := Claims{
 		Sub:             u.ID,
 		EmpresaID:       u.EmpresaID,
@@ -232,6 +261,7 @@ func (s *Service) Login(ctx context.Context, req LoginRequest) (*LoginResponse, 
 			Nombres:         u.Nombres,
 			Apellidos:       u.Apellidos,
 			Email:           u.Email,
+			ModulosActivos:  modulosActivos,
 		},
 	}, nil
 }

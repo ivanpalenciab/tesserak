@@ -1,10 +1,13 @@
 package auth
 
 import (
+	"context"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"tesserak/backend/internal/httpx"
 )
@@ -12,17 +15,63 @@ import (
 const contextClaimsKey = "auth_claims"
 
 var (
-	ErrNoAutenticado       = httpx.NewError(http.StatusUnauthorized, "no_autenticado", "token de autenticación requerido o inválido")
-	ErrSoloAdministrador   = httpx.NewError(http.StatusForbidden, "solo_administrador", "esta acción requiere el rol de sistema ADMINISTRADOR")
-	ErrSoloAdminOSucursal   = httpx.NewError(http.StatusForbidden, "permiso_denegado", "esta acción requiere rol ADMINISTRADOR o ADMINISTRADOR_SUCURSAL")
+	authDBMu sync.RWMutex
+	authDB   *gorm.DB
+
+	ErrNoAutenticado          = httpx.NewError(http.StatusUnauthorized, "no_autenticado", "token de autenticación requerido o inválido")
+	ErrSoloAdministrador      = httpx.NewError(http.StatusForbidden, "solo_administrador", "esta acción requiere el rol de sistema ADMINISTRADOR")
+	ErrSoloAdminOSucursal     = httpx.NewError(http.StatusForbidden, "permiso_denegado", "esta acción requiere rol ADMINISTRADOR o ADMINISTRADOR_SUCURSAL")
 	ErrSucursalNoAutorizada   = httpx.NewError(http.StatusForbidden, "sucursal_no_autorizada", "no tiene permisos para operar sobre una o más de las sucursales indicadas")
 	ErrPermisoDenegado        = httpx.NewError(http.StatusForbidden, "permiso_denegado", "no tiene permisos para realizar esta acción con sus roles actuales")
 	ErrPermisoGestorVentas    = httpx.NewError(http.StatusForbidden, "permiso_denegado", "el rol Gestor de ventas no tiene permisos para realizar esta acción")
 	ErrPermisoAsesorComercial = httpx.NewError(http.StatusForbidden, "permiso_denegado", "el rol Asesor comercial no tiene permisos para realizar esta acción")
 )
 
-// RequireAuth valida el header Authorization: Bearer <jwt> usando HS256 y almacena
-// los claims verificados en el contexto de Gin.
+// ConfigureDB registra la conexión a base de datos usada por los middlewares
+// de autenticación para validar en tiempo real que la empresa y el usuario
+// sigan activos (cerrando automáticamente sesiones abiertas si se suspenden).
+func ConfigureDB(db *gorm.DB) {
+	authDBMu.Lock()
+	authDB = db
+	authDBMu.Unlock()
+}
+
+func validateActiveSession(ctx context.Context, claims *Claims) error {
+	authDBMu.RLock()
+	db := authDB
+	authDBMu.RUnlock()
+	if db == nil {
+		return nil
+	}
+
+	var estado struct {
+		EmpresaActiva bool `gorm:"column:empresa_activa"`
+		UsuarioActivo bool `gorm:"column:usuario_activo"`
+	}
+	res := db.WithContext(ctx).
+		Raw(`
+			SELECT e.activo AS empresa_activa, u.activo AS usuario_activo
+			FROM empresas e
+			JOIN usuarios u ON u.empresa_id = e.id
+			WHERE e.id = ? AND e.deleted_at IS NULL
+			  AND u.id = ? AND u.deleted_at IS NULL
+			LIMIT 1
+		`, claims.EmpresaID, claims.Sub).
+		Scan(&estado)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 || !estado.EmpresaActiva {
+		return ErrEmpresaInactiva
+	}
+	if !estado.UsuarioActivo {
+		return ErrUsuarioInactivo
+	}
+	return nil
+}
+
+// RequireAuth valida el header Authorization: Bearer <jwt> usando HS256,
+// verifica que la empresa y el usuario sigan activos y almacena los claims en Gin.
 func RequireAuth(jwtSecret string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := strings.TrimSpace(c.GetHeader("Authorization"))
@@ -42,13 +91,19 @@ func RequireAuth(jwtSecret string) gin.HandlerFunc {
 			return
 		}
 
+		if err := validateActiveSession(c.Request.Context(), claims); err != nil {
+			httpx.RespondError(c, err)
+			return
+		}
+
 		c.Set(contextClaimsKey, claims)
 		c.Next()
 	}
 }
 
 // OptionalAuth verifica el JWT si el header Authorization viene presente y almacena
-// los claims en el contexto sin rechazar peticiones anónimas.
+// los claims en el contexto sin rechazar peticiones anónimas. Si el token es válido
+// pero la empresa o el usuario fueron suspendidos, rechaza la petición.
 func OptionalAuth(jwtSecret string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := strings.TrimSpace(c.GetHeader("Authorization"))
@@ -56,6 +111,10 @@ func OptionalAuth(jwtSecret string) gin.HandlerFunc {
 			token := strings.TrimSpace(header[7:])
 			if token != "" {
 				if claims, err := VerifyHS256(token, jwtSecret); err == nil && claims.EmpresaID > 0 && claims.Sub > 0 {
+					if err := validateActiveSession(c.Request.Context(), claims); err != nil {
+						httpx.RespondError(c, err)
+						return
+					}
 					c.Set(contextClaimsKey, claims)
 				}
 			}

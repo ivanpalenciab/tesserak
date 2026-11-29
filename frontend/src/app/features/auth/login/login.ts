@@ -23,6 +23,14 @@ export class LoginComponent {
   readonly showEmpresaField = signal(false);
   readonly errorMessage = signal<string | null>(null);
 
+  constructor() {
+    const motivo = this.auth.motivoCierre();
+    if (motivo) {
+      this.errorMessage.set(motivo);
+      this.auth.limpiarMotivoCierre();
+    }
+  }
+
   readonly form = this.fb.nonNullable.group({
     identificador: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(255)]],
     password: ['', [Validators.required, Validators.minLength(6), Validators.maxLength(72)]],

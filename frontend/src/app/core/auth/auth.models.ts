@@ -20,6 +20,7 @@ export interface UsuarioAutenticado {
   nombres: string;
   apellidos: string;
   email: string;
+  modulos_activos?: string[];
 }
 
 export interface LoginResponse {

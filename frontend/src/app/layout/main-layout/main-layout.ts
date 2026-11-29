@@ -19,6 +19,7 @@ interface NavItem {
   badge?: string;
   disabled?: boolean;
   permission?: 'admin' | 'admin_only' | 'crm' | 'ventas' | 'compras' | 'terceros' | 'operacion';
+  moduleCode?: string;
   children?: NavSubItem[];
 }
 
@@ -63,6 +64,7 @@ export class MainLayoutComponent {
           label: 'CRM',
           icon: 'crm',
           permission: 'crm',
+          moduleCode: 'CRM',
           children: [
             { label: 'Resumen comercial', disabled: true, badge: 'Pronto' },
             { label: 'Leads', route: '/crm/leads' },
@@ -74,18 +76,19 @@ export class MainLayoutComponent {
             { label: 'Configuración', route: '/crm/configuracion' },
           ],
         },
-        { label: 'Ventas', route: '/ventas', icon: 'sales', permission: 'ventas' },
-        { label: 'Lealtad', route: '/lealtad', icon: 'loyalty', permission: 'operacion' },
+        { label: 'Ventas', route: '/ventas', icon: 'sales', permission: 'ventas', moduleCode: 'VENTAS' },
+        { label: 'Lealtad', route: '/lealtad', icon: 'loyalty', permission: 'operacion', moduleCode: 'LEALTAD' },
       ],
     },
     {
       title: 'Operación',
       items: [
-        { label: 'Terceros', route: '/terceros', icon: 'contacts', permission: 'terceros' },
+        { label: 'Terceros', route: '/terceros', icon: 'contacts', permission: 'terceros', moduleCode: 'TERCEROS' },
         {
           label: 'Productos',
           icon: 'products',
           permission: 'operacion',
+          moduleCode: 'PRODUCTOS',
           children: [
             { label: 'Catálogo', route: '/productos/catalogo' },
             { label: 'Categorías', route: '/productos/categorias' },
@@ -93,15 +96,15 @@ export class MainLayoutComponent {
             { label: 'Configuración', route: '/productos/configuracion' },
           ],
         },
-        { label: 'Compras', route: '/compras', icon: 'purchases', permission: 'compras' },
-        { label: 'Inventario', route: '/inventario', icon: 'inventory', permission: 'operacion' },
+        { label: 'Compras', route: '/compras', icon: 'purchases', permission: 'compras', moduleCode: 'COMPRAS' },
+        { label: 'Inventario', route: '/inventario', icon: 'inventory', permission: 'operacion', moduleCode: 'INVENTARIO' },
       ],
     },
     {
       title: 'Administración',
       items: [
         { label: 'Gestión de empresa', route: '/gestion-empresa', icon: 'company', permission: 'admin' },
-        { label: 'Planes de lealtad', route: '/administracion/planes-lealtad', icon: 'loyalty', permission: 'admin_only' },
+        { label: 'Planes de lealtad', route: '/administracion/planes-lealtad', icon: 'loyalty', permission: 'admin_only', moduleCode: 'LEALTAD' },
         { label: 'Usuarios', route: '/usuarios', icon: 'users', permission: 'operacion' },
       ],
     },
@@ -120,6 +123,9 @@ export class MainLayoutComponent {
       .map((section) => ({
         ...section,
         items: section.items.filter((item) => {
+          if (item.moduleCode && !this.auth.tieneModuloActivo(item.moduleCode)) {
+            return false;
+          }
           switch (item.permission) {
             case 'admin':
               return canAdmin;

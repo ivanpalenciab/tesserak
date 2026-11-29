@@ -31,7 +31,8 @@ services:
       GIN_MODE: ${GIN_MODE:-release}
       DATABASE_URL: postgres://${POSTGRES_USER:-tesserak}:${POSTGRES_PASSWORD:-tesserak}@postgres:5432/${POSTGRES_DB:-tesserak}?sslmode=disable
       JWT_SECRET: ${JWT_SECRET:-tesserak-dev-secret-cambiar-en-produccion}
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:4200}
+      BACKOFFICE_JWT_SECRET: ${BACKOFFICE_JWT_SECRET:-tesserak-backoffice-dev-secret-cambiar-en-produccion}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:4200,http://localhost:4300}
     ports:
       - "${BACKEND_PORT:-8080}:8080"
 
@@ -45,6 +46,17 @@ services:
       - backend
     ports:
       - "${FRONTEND_PORT:-4200}:80"
+
+  backoffice-frontend:
+    build:
+      context: ./backoffice-frontend
+      dockerfile: Dockerfile
+    container_name: tesserak-backoffice-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${BACKOFFICE_FRONTEND_PORT:-4300}:80"
 
 volumes:
   pgdata:

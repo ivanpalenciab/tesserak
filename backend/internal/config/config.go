@@ -10,11 +10,12 @@ import (
 )
 
 type Config struct {
-	Port        string
-	GinMode     string
-	DatabaseURL string
-	JWTSecret   string
-	CORSOrigin  string
+	Port                string
+	GinMode             string
+	DatabaseURL         string
+	JWTSecret           string
+	BackofficeJWTSecret string
+	CORSOrigin          string
 }
 
 func Load() (Config, error) {
@@ -23,11 +24,12 @@ func Load() (Config, error) {
 	_ = loadDotEnv(".env", "backend/.env")
 
 	cfg := Config{
-		Port:        getEnv("PORT", "8080"),
-		GinMode:     getEnv("GIN_MODE", "debug"),
-		DatabaseURL: os.Getenv("DATABASE_URL"),
-		JWTSecret:   getEnv("JWT_SECRET", "tesserak-dev-secret-cambiar-en-produccion"),
-		CORSOrigin:  getEnv("CORS_ORIGIN", "http://localhost:4200"),
+		Port:                getEnv("PORT", "8080"),
+		GinMode:             getEnv("GIN_MODE", "debug"),
+		DatabaseURL:         os.Getenv("DATABASE_URL"),
+		JWTSecret:           getEnv("JWT_SECRET", "tesserak-dev-secret-cambiar-en-produccion"),
+		BackofficeJWTSecret: getEnv("BACKOFFICE_JWT_SECRET", "tesserak-backoffice-dev-secret-cambiar-en-produccion"),
+		CORSOrigin:          getEnv("CORS_ORIGIN", "http://localhost:4200,http://localhost:4300"),
 	}
 	if cfg.DatabaseURL == "" {
 		return cfg, fmt.Errorf("la variable de entorno DATABASE_URL es obligatoria " +

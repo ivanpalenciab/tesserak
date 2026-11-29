@@ -8,12 +8,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"tesserak/backend/internal/auth"
+	"tesserak/backend/internal/backoffice"
 	"tesserak/backend/internal/compras"
 	"tesserak/backend/internal/config"
 	"tesserak/backend/internal/consecutivos"
@@ -68,6 +70,7 @@ func main() {
 	})
 
 	api := r.Group("/api/v1")
+	auth.ConfigureDB(db)
 	auth.NewHandler(auth.NewService(db, cfg.JWTSecret)).RegisterRoutes(api)
 	empresas.NewHandler(empresas.NewService(empresas.NewRepository(db))).
 		WithAuth(cfg.JWTSecret).
@@ -111,6 +114,9 @@ func main() {
 		lealtad.NewService(lealtad.NewRepository(db)),
 		auth.RequireAuth(cfg.JWTSecret),
 	).RegisterRoutes(api)
+	backoffice.NewHandler(
+		backoffice.NewService(db, cfg.BackofficeJWTSecret),
+	).RegisterRoutes(api)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -137,9 +143,33 @@ func main() {
 	log.Println("servidor detenido")
 }
 
-func corsMiddleware(allowOrigin string) gin.HandlerFunc {
+func corsMiddleware(allowOriginsRaw string) gin.HandlerFunc {
+	allowed := make([]string, 0)
+	for _, part := range strings.Split(allowOriginsRaw, ",") {
+		if v := strings.TrimSpace(part); v != "" {
+			allowed = append(allowed, v)
+		}
+	}
 	return func(c *gin.Context) {
-		c.Header("Access-Control-Allow-Origin", allowOrigin)
+		origin := strings.TrimSpace(c.GetHeader("Origin"))
+		matched := ""
+		for _, a := range allowed {
+			if a == "*" {
+				matched = "*"
+				break
+			}
+			if origin != "" && strings.EqualFold(a, origin) {
+				matched = origin
+				break
+			}
+		}
+		if matched == "" && len(allowed) > 0 {
+			matched = allowed[0]
+		}
+		if matched != "" {
+			c.Header("Access-Control-Allow-Origin", matched)
+			c.Header("Vary", "Origin")
+		}
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS")
 		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type")
 		if c.Request.Method == http.MethodOptions {
