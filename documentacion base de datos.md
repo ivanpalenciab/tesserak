@@ -5,7 +5,7 @@ Este documento describe cómo está diseñada y construida la base de datos de *
 - **Motor:** PostgreSQL 14+
 - **Gestión de esquema:** Migraciones SQL versionadas con `golang-migrate` (embebidas en el binario Go en `backend/migrations/`). No se usa `AutoMigrate` de GORM para no perder índices únicos parciales, restricciones `CHECK` ni claves foráneas compuestas.
 - **Acceso a datos:** GORM sobre `pgx/v5`.
-- **Fuente del diseño completo:** `Diseño aplicación.drawio` (47 tablas en 8 dominios).
+- **Fuente del diseño completo:** `tesserak_modelo_corregido.drawio` (3 pestañas: `diseño base de datos`, `Módulo Lealtad (Coalición y Local)` y `Control Plane (Usuarios Plataforma)`).
 
 ---
 
@@ -20,7 +20,10 @@ Este documento describe cómo está diseñada y construida la base de datos de *
 | **Party / Role (Supertipo–Subtipo / Class Table Inheritance)** | `tercero_maestro` → `tercero_empresa_roles` → `clientes` / `proveedores` / `empleados` | Cada empresa gestiona directamente sus terceros (`tercero_maestro.empresa_id`) y una misma persona o empresa puede ser simultáneamente cliente, proveedor y empleado sin duplicar sus datos de identidad. |
 | **Header–Detail (Cabecera–Detalle)** | `listas_precios` / `lista_precios_detalle`, `com_compras` / `com_compras_detalle`, `ventas` / `ventas_detalle`, `documento_inventario` / `movimiento_inventario_detalle` | Separa metadatos y totales del documento (o cabecera comercial) de sus líneas de ítems. |
 | **Ledger (Libro mayor inmutable) + Saldo materializado** | `lealtad_transacciones` + `lealtad_cuentas.saldo_puntos`; `movimiento_inventario_detalle` + `inventario_stock` | Mantiene trazabilidad completa de cada movimiento mientras conserva un saldo/stock actualizado para lecturas rápidas. |
-| **RBAC (Control de acceso basado en roles)** | `usuarios` ↔ `usuario_roles` ↔ `roles_sistema` ↔ `rol_permisos` ↔ `permisos` | Desacopla usuarios de permisos mediante roles asignables. |
+| **RBAC (Control de acceso basado en roles)** | `usuarios` ↔ `usuario_roles` ↔ `roles_sistema` ↔ `rol_permisos` ↔ `permisos` (Data Plane) y `plataforma_usuarios` → `plataforma_roles` ↔ `plataforma_rol_permisos` ↔ `plataforma_permisos` (Control Plane) | Desacopla usuarios de permisos mediante roles asignables en ambos planos de seguridad. |
+| **Separación Control Plane / Data Plane** | `plataforma_usuarios`, `plataforma_roles`, `plataforma_permisos`, `plataforma_auditoria` vs. `usuarios` | Aísla los operadores internos de Tesserak (que crean empresas, sucursales, módulos y usuarios clientes) de los usuarios de las empresas clientes, evitando escalamiento de privilegios y manteniendo `usuarios.empresa_id NOT NULL`. |
+| **Coalition Loyalty (Lealtad Híbrida N:M)** | `lealtad_programas` ↔ `lealtad_programa_empresas` ↔ `empresas`; `lealtad_miembros` → `lealtad_cuentas` | Permite que coexistan programas locales por empresa, alianzas de varias empresas y programas globales, manteniendo trazabilidad por `empresa_id` en cada transacción y redención. |
+| **Secuencia Atómica Multi-tenant (`FOR UPDATE`)** | `tipos_documento`, `secuencias_documento` | Genera consecutivos automáticos sin duplicados bajo concurrencia por empresa y tipo de documento, con prefijo configurable y reinicio periódico opcional. |
 | **Feature Flags por tenant (Suscripción modular)** | `modulos` ↔ `modulo_empresa` | Permite activar o desactivar módulos funcionales por empresa. |
 | **Pipeline / Máquina de estados configurable** | `crm_estado_lead` + `crm_leads` + `crm_motivo_descarte` | Cada empresa define sus propias etapas de venta, orden y estados finales, con seguimiento vía `crm_lead_actividades`. |
 | **Auditoría temporal** | Tablas transaccionales y maestras | Uso estándar de `created_at`, `updated_at` (y `deleted_at` donde aplica) en `TIMESTAMPTZ` (UTC). |
@@ -60,7 +63,7 @@ erDiagram
 
 > **Leyenda de estado:**
 > - **Implementada**: existe en `backend/migrations/` y está lista para PostgreSQL.
-> - **Diseñada**: definida en `Diseño aplicación.drawio`, pendiente de migración SQL.
+> - **Diseñada**: definida en `tesserak_modelo_corregido.drawio`, pendiente de migración SQL.
 
 ### 3.1 Geografía y Monedas (Catálogos globales)
 
@@ -247,6 +250,61 @@ Permite emitir consecutivos automáticos y sin duplicados por empresa y tipo de 
 | `clave_periodo` | `VARCHAR(20)` (null) | — | Periodo actual (`NULL`, `YYYY` o `YYYY-MM`) |
 | `activo` | `BOOLEAN` | — | Estado de la secuencia |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | — | Auditoría temporal (UTC) |
+
+### 3.12 Control Plane — Usuarios de Plataforma (Backoffice)
+
+Separa el plano de operación interna de Tesserak (**Control Plane**) del plano de empresas clientes (**Data Plane**). Permite que operadores internos creen y administren empresas, sucursales, módulos y usuarios clientes sin mezclar sus credenciales ni romper las invariantes de `usuarios` (`empresa_id NOT NULL`, `sucursal_id NOT NULL`).
+
+| Tabla | Estado | Para qué sirve | Patrón de diseño |
+|---|---|---|---|
+| `plataforma_roles` | Diseñada *(en drawio)* | Roles internos del equipo Tesserak (`SUPER_ADMIN`, `ONBOARDING`, `SOPORTE`, `FACTURACION`). | **RBAC de Control Plane**. |
+| `plataforma_permisos` | Diseñada *(en drawio)* | Permisos granulares del Backoffice (`empresas:crear`, `usuarios:administrar`, `modulos:activar`, etc.). | **RBAC de Control Plane**. |
+| `plataforma_rol_permisos` | Diseñada *(en drawio)* | Tabla puente N:M entre roles y permisos de plataforma (`PK (rol_id, permiso_id)`). | **Tabla puente N:M (RBAC)**. |
+| `plataforma_usuarios` | Diseñada *(en drawio)* | Operadores internos de Tesserak (`uuid`, `rol_id`, `nombre_usuario`, `email` único activo, `password_hash`, `mfa_habilitado`, `mfa_secreto`, `activo`, `ultimo_login_at`, `created_by`, `deleted_at`). Autenticación y JWT independientes (`scope = platform`). | **Separación Control Plane / Data Plane + Soft Delete + MFA**. |
+| `plataforma_auditoria` | Diseñada *(en drawio)* | Registro inmutable de acciones administrativas del Backoffice (`plataforma_usuario_id`, `empresa_objetivo_id`, `accion`, `entidad_tipo`, `entidad_id`, `detalle_json`, `ip_origen`, `created_at`). | **Append-only Audit Log**. |
+
+#### Diagrama ER del Control Plane
+
+```mermaid
+erDiagram
+    plataforma_roles ||--o{ plataforma_rol_permisos : "asigna"
+    plataforma_permisos ||--o{ plataforma_rol_permisos : "incluye"
+    plataforma_roles ||--o{ plataforma_usuarios : "define rol"
+    plataforma_usuarios ||--o{ plataforma_auditoria : "registra"
+    empresas ||--o{ plataforma_auditoria : "empresa objetivo (opt)"
+```
+
+#### Estructura de `plataforma_usuarios`
+
+| Campo | Tipo | Clave | Descripción |
+|---|---|---|---|
+| `id` | `BIGINT` | PK | Identificador interno |
+| `uuid` | `UUID` | UQ | Identificador público (`gen_random_uuid()`) |
+| `rol_id` | `INT` | FK → `plataforma_roles.id` | Rol interno del operador (`SUPER_ADMIN`, `ONBOARDING`, `SOPORTE`, etc.) |
+| `nombre_usuario` | `VARCHAR(50)` | UQ *(activo)* | Nombre de usuario único entre operadores no eliminados |
+| `nombres` / `apellidos` | `VARCHAR(100)` | — | Nombre completo del operador |
+| `email` | `VARCHAR(255)` | UQ *(activo)* | Correo corporativo único (`WHERE deleted_at IS NULL`) |
+| `password_hash` | `VARCHAR(255)` | — | Hash seguro (`bcrypt` / `Argon2id`) |
+| `mfa_habilitado` | `BOOLEAN` | — | Indica si tiene segundo factor (TOTP) activo |
+| `mfa_secreto` | `VARCHAR(255)` (null) | — | Secreto TOTP cifrado en reposo |
+| `activo` | `BOOLEAN` | — | Permite suspender al operador sin eliminarlo |
+| `ultimo_login_at` | `TIMESTAMPTZ` (null) | — | Último inicio de sesión |
+| `created_by` | `BIGINT` (null) | FK → `plataforma_usuarios.id` | Operador que creó la cuenta |
+| `created_at` / `updated_at` / `deleted_at` | `TIMESTAMPTZ` | — | Auditoría temporal y soft delete (UTC) |
+
+#### Estructura de `plataforma_auditoria`
+
+| Campo | Tipo | Clave | Descripción |
+|---|---|---|---|
+| `id` | `BIGINT` | PK | Identificador secuencial |
+| `plataforma_usuario_id` | `BIGINT` | FK → `plataforma_usuarios.id` | Operador que ejecutó la acción |
+| `empresa_objetivo_id` | `INT` (null) | FK → `empresas.id` | Empresa sobre la cual impactó la acción (si aplica) |
+| `accion` | `VARCHAR(80)` | — | Evento (`EMPRESA_CREADA`, `USUARIO_CREADO`, `MODULO_ACTIVADO`, `PASSWORD_RESET`) |
+| `entidad_tipo` | `VARCHAR(50)` | — | Tabla/entidad afectada (`empresas`, `usuarios`, `sucursales`, `modulo_empresa`) |
+| `entidad_id` | `BIGINT` (null) | — | ID del registro afectado |
+| `detalle_json` | `JSONB` | — | Payload/cambios relevantes (sin contraseñas ni secretos) |
+| `ip_origen` | `INET` | — | Dirección IP desde donde se realizó la operación |
+| `created_at` | `TIMESTAMPTZ` | — | Momento exacto del evento (UTC) |
 
 ---
 
