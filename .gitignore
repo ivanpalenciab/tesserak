@@ -1,10 +1,94 @@
-# Variables de entorno
+# =====================================================================
+# Tesserak Monorepo .gitignore (Go Backend + Angular Frontends)
+# =====================================================================
+
+# Variables de entorno y secretos
 .env
 .env.*
 !.env.example
-
-# Secretos y configuraciones locales
 secrets/
 
+# Carpetas locales / externas
 /Api
 /MCP
+
+# ---------------------------------------------------------------------
+# Node / Angular (frontend, backoffice-frontend, etc.)
+# ---------------------------------------------------------------------
+node_modules/
+.angular/
+dist/
+out-tsc/
+bazel-out/
+.sass-cache/
+coverage/
+connect.lock
+typings/
+__screenshots__/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.npm/
+
+# ---------------------------------------------------------------------
+# Go (backend)
+# ---------------------------------------------------------------------
+backend/bin/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.txt
+coverage.html
+vendor/
+
+# ---------------------------------------------------------------------
+# Archivos temporales, cachés y logs
+# ---------------------------------------------------------------------
+tmp/
+temp/
+.cache/
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+*~
+*.pid
+*.seed
+*.pid.lock
+
+# ---------------------------------------------------------------------
+# IDEs y editores
+# ---------------------------------------------------------------------
+.idea/
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+.history/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+!.vscode/mcp.json
+
+# ---------------------------------------------------------------------
+# Sistema operativo (Windows / macOS / Linux)
+# ---------------------------------------------------------------------
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+desktop.ini
+$RECYCLE.BIN/
