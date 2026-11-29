@@ -11,7 +11,8 @@ secrets/
 # Carpetas locales / externas
 /Api
 /MCP
-/External API
+/external_api
+
 
 # ---------------------------------------------------------------------
 # Node / Angular (frontend, backoffice-frontend, etc.)
