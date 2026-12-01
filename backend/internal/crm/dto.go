@@ -276,16 +276,39 @@ type TemperaturaResumen struct {
 	ValorEstimado float64 `json:"valor_estimado"`
 }
 
+type EtapaOportunidadResumen struct {
+	EtapaID         int32   `json:"etapa_id"`
+	Nombre          string  `json:"nombre"`
+	Orden           int32   `json:"orden"`
+	ProbabilidadPct int32   `json:"probabilidad_pct"`
+	EsGanada        bool    `json:"es_ganada"`
+	EsPerdida       bool    `json:"es_perdida"`
+	Cantidad        int64   `json:"cantidad"`
+	ValorEstimado   float64 `json:"valor_estimado"`
+	ValorPonderado  float64 `json:"valor_ponderado"`
+}
+
 type ResumenCRMResponse struct {
-	EmpresaID             int32                  `json:"empresa_id"`
-	TotalLeads            int64                  `json:"total_leads"`
-	LeadsConvertidos      int64                  `json:"leads_convertidos"`
-	TasaConversionPct     float64                `json:"tasa_conversion_pct"`
-	ValorEstimadoTotal    float64                `json:"valor_estimado_total"`
-	ActividadesPendientes int64                  `json:"actividades_pendientes"`
-	ActividadesVencidas   int64                  `json:"actividades_vencidas"`
-	PorEtapa              []EtapaPipelineResumen `json:"por_etapa"`
-	PorTemperatura        []TemperaturaResumen   `json:"por_temperatura"`
+	EmpresaID              int32                     `json:"empresa_id"`
+	TotalLeads             int64                     `json:"total_leads"`
+	LeadsConvertidos       int64                     `json:"leads_convertidos"`
+	TasaConversionPct      float64                   `json:"tasa_conversion_pct"`
+	ValorEstimadoTotal     float64                   `json:"valor_estimado_total"`
+	ActividadesPendientes  int64                     `json:"actividades_pendientes"`
+	ActividadesVencidas    int64                     `json:"actividades_vencidas"`
+	PorEtapa               []EtapaPipelineResumen    `json:"por_etapa"`
+	PorTemperatura         []TemperaturaResumen      `json:"por_temperatura"`
+	TotalOportunidades     int64                     `json:"total_oportunidades"`
+	OportunidadesAbiertas  int64                     `json:"oportunidades_abiertas"`
+	OportunidadesGanadas   int64                     `json:"oportunidades_ganadas"`
+	OportunidadesPerdidas  int64                     `json:"oportunidades_perdidas"`
+	ValorPipelineAbierto   float64                   `json:"valor_pipeline_abierto"`
+	ValorPipelinePonderado float64                   `json:"valor_pipeline_ponderado"`
+	ValorGanado            float64                   `json:"valor_ganado"`
+	TotalCotizaciones      int64                     `json:"total_cotizaciones"`
+	CotizacionesAprobadas  int64                     `json:"cotizaciones_aprobadas"`
+	VentasDesdeCRM         int64                     `json:"ventas_desde_crm"`
+	PorEtapaOportunidad    []EtapaOportunidadResumen `json:"por_etapa_oportunidad"`
 }
 
 // =====================================================================

@@ -32,6 +32,9 @@ type Oportunidad struct {
 	SucursalID          *int32         `gorm:"column:sucursal_id"`
 	LeadID              *int64         `gorm:"column:lead_id"`
 	CampanaID           *int64         `gorm:"column:campana_id"`
+	TerceroID           *int64         `gorm:"column:tercero_id"`
+	ListaPrecioID       *int32         `gorm:"column:lista_precio_id"`
+	VentaID             *int64         `gorm:"column:venta_id"`
 	EstadoOportunidadID int32          `gorm:"column:estado_oportunidad_id;not null"`
 	MotivoDescarteID    *int32         `gorm:"column:motivo_descarte_id"`
 	UsuarioAsignadoID   *int64         `gorm:"column:usuario_asignado_id"`
@@ -61,6 +64,8 @@ type CrearOportunidadRequest struct {
 	SucursalID          *int32   `json:"sucursal_id"           binding:"omitnil,gt=0"`
 	LeadID              *int64   `json:"lead_id"               binding:"omitnil,gt=0"`
 	CampanaID           *int64   `json:"campana_id"            binding:"omitnil,gt=0"`
+	TerceroID           *int64   `json:"tercero_id"            binding:"omitnil,gt=0"`
+	ListaPrecioID       *int32   `json:"lista_precio_id"       binding:"omitnil,gt=0"`
 	EstadoOportunidadID int32    `json:"estado_oportunidad_id" binding:"required,gt=0"`
 	MotivoDescarteID    *int32   `json:"motivo_descarte_id"    binding:"omitnil,gt=0"`
 	UsuarioAsignadoID   *int64   `json:"usuario_asignado_id"   binding:"omitnil,gt=0"`
@@ -79,6 +84,8 @@ type ActualizarOportunidadRequest struct {
 	SucursalID          *int32   `json:"sucursal_id"           binding:"omitnil,gt=0"`
 	LeadID              *int64   `json:"lead_id"               binding:"omitnil,gt=0"`
 	CampanaID           *int64   `json:"campana_id"            binding:"omitnil,gt=0"`
+	TerceroID           *int64   `json:"tercero_id"            binding:"omitnil,gt=0"`
+	ListaPrecioID       *int32   `json:"lista_precio_id"       binding:"omitnil,gt=0"`
 	EstadoOportunidadID *int32   `json:"estado_oportunidad_id" binding:"omitnil,gt=0"`
 	MotivoDescarteID    *int32   `json:"motivo_descarte_id"    binding:"omitnil,gt=0"`
 	UsuarioAsignadoID   *int64   `json:"usuario_asignado_id"   binding:"omitnil,gt=0"`
@@ -115,6 +122,11 @@ type OportunidadResponse struct {
 	SucursalID          *int32     `json:"sucursal_id"`
 	LeadID              *int64     `json:"lead_id"`
 	CampanaID           *int64     `json:"campana_id"`
+	TerceroID           *int64     `json:"tercero_id"`
+	TerceroNombre       string     `json:"tercero_nombre,omitempty"`
+	ListaPrecioID       *int32     `json:"lista_precio_id"`
+	VentaID             *int64     `json:"venta_id"`
+	VentaConsecutivo    string     `json:"venta_consecutivo,omitempty"`
 	EstadoOportunidadID int32      `json:"estado_oportunidad_id"`
 	MotivoDescarteID    *int32     `json:"motivo_descarte_id"`
 	UsuarioAsignadoID   *int64     `json:"usuario_asignado_id"`
@@ -151,6 +163,9 @@ func toOportunidadResponse(o *Oportunidad) OportunidadResponse {
 		SucursalID:          o.SucursalID,
 		LeadID:              o.LeadID,
 		CampanaID:           o.CampanaID,
+		TerceroID:           o.TerceroID,
+		ListaPrecioID:       o.ListaPrecioID,
+		VentaID:             o.VentaID,
 		EstadoOportunidadID: o.EstadoOportunidadID,
 		MotivoDescarteID:    o.MotivoDescarteID,
 		UsuarioAsignadoID:   o.UsuarioAsignadoID,
@@ -303,6 +318,8 @@ func (s *Service) CrearOportunidad(ctx context.Context, req CrearOportunidadRequ
 		SucursalID:          req.SucursalID,
 		LeadID:              req.LeadID,
 		CampanaID:           req.CampanaID,
+		TerceroID:           req.TerceroID,
+		ListaPrecioID:       req.ListaPrecioID,
 		EstadoOportunidadID: req.EstadoOportunidadID,
 		MotivoDescarteID:    req.MotivoDescarteID,
 		UsuarioAsignadoID:   req.UsuarioAsignadoID,
@@ -329,8 +346,9 @@ func (s *Service) ObtenerOportunidad(ctx context.Context, id int64) (*Oportunida
 	if err != nil {
 		return nil, mapOportunidadError(err)
 	}
-	resp := toOportunidadResponse(o)
-	return &resp, nil
+	resps := []OportunidadResponse{toOportunidadResponse(o)}
+	s.enrichOportunidadResponses(ctx, resps)
+	return &resps[0], nil
 }
 
 func (s *Service) ListarOportunidades(ctx context.Context, q ListarOportunidadesQuery) (*ListaOportunidadesResponse, error) {
@@ -343,6 +361,7 @@ func (s *Service) ListarOportunidades(ctx context.Context, q ListarOportunidades
 	for i := range items {
 		data = append(data, toOportunidadResponse(&items[i]))
 	}
+	s.enrichOportunidadResponses(ctx, data)
 	return &ListaOportunidadesResponse{Data: data, Page: q.Page, PageSize: q.PageSize, Total: total}, nil
 }
 
@@ -387,6 +406,12 @@ func (s *Service) ActualizarOportunidad(ctx context.Context, id int64, req Actua
 		}
 		if req.CampanaID != nil {
 			cambios["campana_id"] = *req.CampanaID
+		}
+		if req.TerceroID != nil {
+			cambios["tercero_id"] = *req.TerceroID
+		}
+		if req.ListaPrecioID != nil {
+			cambios["lista_precio_id"] = *req.ListaPrecioID
 		}
 		if req.EstadoOportunidadID != nil {
 			etapa, err := tx.FindEtapaOportunidadByID(ctx, *req.EstadoOportunidadID)

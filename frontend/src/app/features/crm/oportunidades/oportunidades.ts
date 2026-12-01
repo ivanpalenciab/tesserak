@@ -6,7 +6,12 @@ import { catchError, forkJoin, of } from 'rxjs';
 
 import { AuthService } from '../../../core/auth/auth.service';
 import { ApiErrorBody } from '../../../core/auth/auth.models';
+import { TercerosService } from '../../terceros/terceros.service';
+import { Tercero } from '../../terceros/terceros.models';
+import { PreciosService } from '../../precios/precios.service';
+import { ListaPrecio } from '../../precios/precios.models';
 import { CrmService } from '../crm.service';
+import { OportunidadErpDrawerComponent } from './oportunidad-erp-drawer';
 import {
   ActualizarOportunidadRequest,
   Campana,
@@ -21,12 +26,14 @@ import {
 @Component({
   selector: 'app-crm-oportunidades',
   standalone: true,
-  imports: [ReactiveFormsModule, CurrencyPipe],
+  imports: [ReactiveFormsModule, CurrencyPipe, OportunidadErpDrawerComponent],
   templateUrl: './oportunidades.html',
   styleUrl: './oportunidades.scss',
 })
 export class CrmOportunidadesComponent implements OnInit {
   private readonly crm = inject(CrmService);
+  private readonly tercerosSvc = inject(TercerosService);
+  private readonly preciosSvc = inject(PreciosService);
   private readonly auth = inject(AuthService);
   private readonly fb = inject(FormBuilder);
 
@@ -46,6 +53,8 @@ export class CrmOportunidadesComponent implements OnInit {
   readonly leads = signal<Lead[]>([]);
   readonly campanas = signal<Campana[]>([]);
   readonly motivos = signal<MotivoDescarteLead[]>([]);
+  readonly terceros = signal<Tercero[]>([]);
+  readonly listasPrecios = signal<ListaPrecio[]>([]);
 
   readonly filtroTexto = signal('');
   readonly filtroEstadoId = signal<number | null>(null);
@@ -55,6 +64,7 @@ export class CrmOportunidadesComponent implements OnInit {
   readonly modalAbierto = signal(false);
   readonly editando = signal<Oportunidad | null>(null);
   readonly aEliminar = signal<Oportunidad | null>(null);
+  readonly oportunidadErpActiva = signal<Oportunidad | null>(null);
 
   readonly prioridades: { value: PrioridadOportunidad; label: string }[] = [
     { value: 'BAJA', label: 'Baja' },
@@ -78,6 +88,8 @@ export class CrmOportunidadesComponent implements OnInit {
   readonly form = this.fb.group({
     titulo: ['', [Validators.required, Validators.maxLength(150)]],
     nombre_cliente: ['', [Validators.maxLength(150)]],
+    tercero_id: [null as number | null],
+    lista_precio_id: [null as number | null],
     lead_id: [null as number | null],
     campana_id: [null as number | null],
     estado_oportunidad_id: [null as number | null, [Validators.required]],
@@ -94,7 +106,7 @@ export class CrmOportunidadesComponent implements OnInit {
     this.cargarCatalogosYOportunidades();
   }
 
-  private get empresaId(): number {
+  get empresaId(): number {
     return this.usuario()?.empresa_id ?? 1;
   }
 
@@ -114,11 +126,23 @@ export class CrmOportunidadesComponent implements OnInit {
       motivos: this.crm
         .listarMotivosDescarte(empresaId, true)
         .pipe(catchError(() => of([] as MotivoDescarteLead[]))),
-    }).subscribe(({ etapas, leads, campanas, motivos }) => {
+      terceros: this.tercerosSvc
+        .listar({ activo: true, page: 1, page_size: 100 })
+        .pipe(catchError(() => of({ data: [] as Tercero[], page: 1, page_size: 100, total: 0 }))),
+      listasPrecios: this.preciosSvc
+        .listarListas({ estado: true, page: 1, page_size: 100 })
+        .pipe(
+          catchError(() =>
+            of({ data: [] as ListaPrecio[], page: 1, page_size: 100, total: 0 }),
+          ),
+        ),
+    }).subscribe(({ etapas, leads, campanas, motivos, terceros, listasPrecios }) => {
       this.etapas.set([...etapas].sort((a, b) => a.orden - b.orden));
       this.leads.set(leads.data ?? []);
       this.campanas.set(campanas);
       this.motivos.set(motivos);
+      this.terceros.set(terceros.data ?? []);
+      this.listasPrecios.set(listasPrecios.data ?? []);
       this.cargarOportunidades();
     });
   }
@@ -200,6 +224,8 @@ export class CrmOportunidadesComponent implements OnInit {
     this.form.reset({
       titulo: '',
       nombre_cliente: '',
+      tercero_id: null,
+      lista_precio_id: null,
       lead_id: null,
       campana_id: null,
       estado_oportunidad_id: primera?.id ?? null,
@@ -220,6 +246,8 @@ export class CrmOportunidadesComponent implements OnInit {
     this.form.reset({
       titulo: op.titulo,
       nombre_cliente: op.nombre_cliente ?? '',
+      tercero_id: op.tercero_id,
+      lista_precio_id: op.lista_precio_id,
       lead_id: op.lead_id,
       campana_id: op.campana_id,
       estado_oportunidad_id: op.estado_oportunidad_id,
@@ -238,6 +266,27 @@ export class CrmOportunidadesComponent implements OnInit {
     if (this.saving()) return;
     this.modalAbierto.set(false);
     this.editando.set(null);
+  }
+
+  abrirErp(op: Oportunidad): void {
+    this.oportunidadErpActiva.set(op);
+  }
+
+  cerrarErp(): void {
+    this.oportunidadErpActiva.set(null);
+  }
+
+  onErpActualizada(): void {
+    const activaId = this.oportunidadErpActiva()?.id;
+    this.cargarOportunidades();
+    if (activaId) {
+      this.crm
+        .listarOportunidades({ empresa_id: this.empresaId, page: this.page(), page_size: this.pageSize })
+        .subscribe((res) => {
+          const updated = (res.data ?? []).find((x) => x.id === activaId);
+          if (updated) this.oportunidadErpActiva.set(updated);
+        });
+    }
   }
 
   onCambioEtapaForm(etapaId: number | null): void {
@@ -269,6 +318,8 @@ export class CrmOportunidadesComponent implements OnInit {
       const payload: ActualizarOportunidadRequest = {
         titulo: raw.titulo!.trim(),
         nombre_cliente: this.normalizarOpcional(raw.nombre_cliente),
+        tercero_id: raw.tercero_id ? Number(raw.tercero_id) : undefined,
+        lista_precio_id: raw.lista_precio_id ? Number(raw.lista_precio_id) : undefined,
         lead_id: raw.lead_id ? Number(raw.lead_id) : undefined,
         campana_id: raw.campana_id ? Number(raw.campana_id) : undefined,
         estado_oportunidad_id: Number(raw.estado_oportunidad_id),
@@ -300,6 +351,8 @@ export class CrmOportunidadesComponent implements OnInit {
     const payload: CrearOportunidadRequest = {
       empresa_id: this.empresaId,
       sucursal_id: this.usuario()?.sucursal_id ?? null,
+      tercero_id: raw.tercero_id ? Number(raw.tercero_id) : null,
+      lista_precio_id: raw.lista_precio_id ? Number(raw.lista_precio_id) : null,
       lead_id: raw.lead_id ? Number(raw.lead_id) : null,
       campana_id: raw.campana_id ? Number(raw.campana_id) : null,
       estado_oportunidad_id: Number(raw.estado_oportunidad_id),

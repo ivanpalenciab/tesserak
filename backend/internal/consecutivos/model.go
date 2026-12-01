@@ -6,6 +6,7 @@ const (
 	TipoCompra     = "COMPRA"
 	TipoVenta      = "VENTA"
 	TipoInventario = "INVENTARIO"
+	TipoCotizacion = "COTIZACION"
 
 	FrecuenciaNunca   = "NUNCA"
 	FrecuenciaAnual   = "ANUAL"

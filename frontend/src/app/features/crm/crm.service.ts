@@ -4,12 +4,15 @@ import { Observable, map } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import {
+  ActividadCRM,
+  ActualizarActividadRequest,
   ActualizarCampanaRequest,
   ActualizarEstadoLeadRequest,
   ActualizarEtapaOportunidadRequest,
   ActualizarGastoCampanaRequest,
   ActualizarLeadRequest,
   ActualizarMotivoDescarteRequest,
+  ActualizarOportunidadItemRequest,
   ActualizarOportunidadRequest,
   ActualizarOrigenLeadRequest,
   ActualizarTipoCampanaRequest,
@@ -18,31 +21,44 @@ import {
   CambiarEstadoOportunidadRequest,
   Campana,
   CampanaAsociadaLead,
+  CatalogoArticuloERPItem,
   ConvertirLeadRequest,
+  ConvertirOportunidadAVentaRequest,
+  ConvertirOportunidadAVentaResponse,
+  Cotizacion,
+  CrearActividadRequest,
   CrearCampanaRequest,
+  CrearCotizacionRequest,
   CrearEstadoLeadRequest,
   CrearEtapaOportunidadRequest,
   CrearGastoCampanaRequest,
   CrearLeadRequest,
   CrearMotivoDescarteRequest,
+  CrearOportunidadItemRequest,
   CrearOportunidadRequest,
   CrearOrigenLeadRequest,
   CrearTipoCampanaRequest,
   EstadoCampana,
+  EstadoCotizacion,
   EstadoLead,
   EtapaOportunidad,
   GastoCampana,
   IndicadoresCampana,
   Lead,
+  ListaActividadesResponse,
   ListaCampanasResponse,
   ListaGastosCampanaResponse,
   ListaLeadsCampanaResponse,
   ListaLeadsResponse,
   ListaOportunidadesResponse,
+  ListarActividadesFiltros,
   ListarCampanasFiltros,
   ListarLeadsFiltros,
   ListarOportunidadesFiltros,
   Moneda,
+  OportunidadItem,
+  ResumenCRM,
+  ResumenERPTercero,
   MotivoDescarteLead,
   Oportunidad,
   OrigenLead,
@@ -343,5 +359,124 @@ export class CrmService {
 
   eliminarOportunidad(id: number): Observable<void> {
     return this.http.delete<void>(`${this.api}/oportunidades/${id}`);
+  }
+
+  // =====================================================================
+  // Integración ERP: Ítems de oportunidad, Catálogo, Cotizaciones, Ventas y Perfil 360°
+  // =====================================================================
+
+  listarOportunidadItems(oportunidadId: number): Observable<OportunidadItem[]> {
+    return this.http
+      .get<CatalogoResponse<OportunidadItem>>(`${this.api}/oportunidades/${oportunidadId}/items`)
+      .pipe(map((r) => r.data ?? []));
+  }
+
+  agregarOportunidadItem(
+    oportunidadId: number,
+    payload: CrearOportunidadItemRequest,
+  ): Observable<OportunidadItem> {
+    return this.http.post<OportunidadItem>(`${this.api}/oportunidades/${oportunidadId}/items`, payload);
+  }
+
+  actualizarOportunidadItem(
+    oportunidadId: number,
+    itemId: number,
+    payload: ActualizarOportunidadItemRequest,
+  ): Observable<OportunidadItem> {
+    return this.http.patch<OportunidadItem>(
+      `${this.api}/oportunidades/${oportunidadId}/items/${itemId}`,
+      payload,
+    );
+  }
+
+  eliminarOportunidadItem(oportunidadId: number, itemId: number): Observable<void> {
+    return this.http.delete<void>(`${this.api}/oportunidades/${oportunidadId}/items/${itemId}`);
+  }
+
+  listarCatalogoArticulosERP(
+    empresaId: number,
+    opts: { lista_precio_id?: number | null; sucursal_id?: number | null; q?: string; limit?: number } = {},
+  ): Observable<CatalogoArticuloERPItem[]> {
+    let params = new HttpParams().set('empresa_id', String(empresaId));
+    if (opts.lista_precio_id) params = params.set('lista_precio_id', String(opts.lista_precio_id));
+    if (opts.sucursal_id) params = params.set('sucursal_id', String(opts.sucursal_id));
+    if (opts.q?.trim()) params = params.set('q', opts.q.trim());
+    if (opts.limit) params = params.set('limit', String(opts.limit));
+    return this.http
+      .get<CatalogoResponse<CatalogoArticuloERPItem>>(`${this.api}/erp/catalogo-articulos`, { params })
+      .pipe(map((r) => r.data ?? []));
+  }
+
+  listarCotizacionesOportunidad(oportunidadId: number): Observable<Cotizacion[]> {
+    return this.http
+      .get<CatalogoResponse<Cotizacion>>(`${this.api}/oportunidades/${oportunidadId}/cotizaciones`)
+      .pipe(map((r) => r.data ?? []));
+  }
+
+  crearCotizacion(oportunidadId: number, payload: CrearCotizacionRequest): Observable<Cotizacion> {
+    return this.http.post<Cotizacion>(
+      `${this.api}/oportunidades/${oportunidadId}/cotizaciones`,
+      payload,
+    );
+  }
+
+  cambiarEstadoCotizacion(cotizacionId: number, estado: EstadoCotizacion): Observable<Cotizacion> {
+    return this.http.patch<Cotizacion>(`${this.api}/cotizaciones/${cotizacionId}/estado`, {
+      estado,
+    });
+  }
+
+  nuevaVersionCotizacion(cotizacionId: number): Observable<Cotizacion> {
+    return this.http.post<Cotizacion>(`${this.api}/cotizaciones/${cotizacionId}/nueva-version`, {});
+  }
+
+  convertirOportunidadAVenta(
+    oportunidadId: number,
+    payload: ConvertirOportunidadAVentaRequest,
+  ): Observable<ConvertirOportunidadAVentaResponse> {
+    return this.http.post<ConvertirOportunidadAVentaResponse>(
+      `${this.api}/oportunidades/${oportunidadId}/convertir-venta`,
+      payload,
+    );
+  }
+
+  obtenerResumenERPTercero(empresaId: number, terceroId: number): Observable<ResumenERPTercero> {
+    const params = new HttpParams().set('empresa_id', String(empresaId));
+    return this.http.get<ResumenERPTercero>(`${this.api}/terceros/${terceroId}/resumen-erp`, {
+      params,
+    });
+  }
+
+  // =====================================================================
+  // Resumen comercial y Actividades
+  // =====================================================================
+
+  obtenerResumen(empresaId: number): Observable<ResumenCRM> {
+    const params = new HttpParams().set('empresa_id', String(empresaId));
+    return this.http.get<ResumenCRM>(`${this.api}/resumen`, { params });
+  }
+
+  listarActividades(filtros: ListarActividadesFiltros = {}): Observable<ListaActividadesResponse> {
+    let params = new HttpParams();
+    if (filtros.empresa_id) params = params.set('empresa_id', String(filtros.empresa_id));
+    if (filtros.usuario_id) params = params.set('usuario_id', String(filtros.usuario_id));
+    if (filtros.tipo_actividad) params = params.set('tipo_actividad', filtros.tipo_actividad);
+    if (filtros.estado) params = params.set('estado', filtros.estado);
+    if (filtros.solo_vencidas) params = params.set('solo_vencidas', 'true');
+    if (filtros.page) params = params.set('page', String(filtros.page));
+    if (filtros.page_size) params = params.set('page_size', String(filtros.page_size));
+    return this.http.get<ListaActividadesResponse>(`${this.api}/actividades`, { params });
+  }
+
+  crearActividadLead(leadId: number, payload: CrearActividadRequest): Observable<ActividadCRM> {
+    return this.http.post<ActividadCRM>(`${this.api}/leads/${leadId}/actividades`, payload);
+  }
+
+  actualizarActividad(id: number, payload: ActualizarActividadRequest): Observable<ActividadCRM> {
+    return this.http.patch<ActividadCRM>(`${this.api}/actividades/${id}`, payload);
+  }
+
+  eliminarActividad(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.api}/actividades/${id}`);
   }
 }
