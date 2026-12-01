@@ -9,10 +9,7 @@
 secrets/
 
 # Carpetas locales / externas
-/Api
 /MCP
-/external_api
-
 
 # ---------------------------------------------------------------------
 # Node / Angular (frontend, backoffice-frontend, etc.)
