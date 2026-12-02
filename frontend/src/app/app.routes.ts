@@ -166,6 +166,13 @@ export const routes: Routes = [
         title: 'Ventas — Tesserak',
       },
       {
+        path: 'entregas',
+        canActivate: [ventasGuard],
+        loadComponent: () =>
+          import('./features/ventas/entregas/entregas').then((m) => m.EntregasComponent),
+        title: 'Control de entregas — Tesserak',
+      },
+      {
         path: 'lealtad',
         canActivate: [operacionGuard],
         loadComponent: () =>

@@ -171,6 +171,10 @@ func (s *Service) Crear(ctx context.Context, empresaID, sucursalDefaultID int32,
 			return err
 		}
 
+		if err := crearEntregaInicialTx(ctx, tx.DB(), v, usuarioID); err != nil {
+			return err
+		}
+
 		if v.Estado == EstadoRegistrada || v.Estado == EstadoPagada {
 			lineasInv := make([]inventario.SalidaVentaLinea, 0, len(detalles))
 			for _, d := range detalles {

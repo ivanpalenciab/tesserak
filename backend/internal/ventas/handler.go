@@ -24,6 +24,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	if h.authMiddleware != nil {
 		g.Use(h.authMiddleware)
 	}
+	h.registerEntregasRoutes(g)
 	g.POST("", auth.RequirePermission((*auth.Claims).CanAccessVentas), h.crear)
 	g.GET("", auth.RequirePermission((*auth.Claims).CanAccessVentas), h.listar)
 	g.GET("/:id", auth.RequirePermission((*auth.Claims).CanAccessVentas), h.obtener)

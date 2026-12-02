@@ -77,6 +77,7 @@ export class MainLayoutComponent {
           ],
         },
         { label: 'Ventas', route: '/ventas', icon: 'sales', permission: 'ventas', moduleCode: 'VENTAS' },
+        { label: 'Entregas', route: '/entregas', icon: 'inventory', permission: 'ventas', moduleCode: 'VENTAS' },
         { label: 'Lealtad', route: '/lealtad', icon: 'loyalty', permission: 'operacion', moduleCode: 'LEALTAD' },
       ],
     },

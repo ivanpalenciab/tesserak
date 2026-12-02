@@ -199,6 +199,8 @@ Permite gestionar múltiples esquemas comerciales de precios por empresa (genera
 | `metodos_pago` | Implementada (`000035`) | Catálogo multi-tenant de medios de pago aceptados por cada empresa (`empresa_id`, `nombre` único activo por empresa, `descripcion`, `es_defecto`, `activo`, `deleted_at`). Cada empresa nace automáticamente con **`Efectivo`** (`es_defecto = TRUE`). | **Catálogo Multi-tenant + Soft Delete + Trigger de semilla por defecto**. |
 | `ven_ventas` | Implementada (`000019`, `000031`, `000035`) | Cabecera de ventas (consecutivo, empresa, sucursal, ubicación, cliente vía `cliente_id`, `metodo_pago_id`, vendedor, estado, subtotal, impuestos, redención de lealtad y total). | **Header–Detail + Multi-tenant con FK compuestas + Soft Delete**. |
 | `ven_ventas_detalle` | Implementada (`000019`) | Ítems vendidos con cantidad, precio unitario, impuesto y total por línea. | **Header–Detail**. |
+| `ven_entregas` | Implementada (`000036`) | Control del ciclo de alistamiento, despacho y entrega de cada venta (`estado_entrega`, `tipo_entrega`, dirección, receptor, transportadora, guía, fechas estimada/real, usuario responsable y observaciones). | **Fulfillment / Máquina de estados + Multi-tenant con FK compuestas + Soft Delete**. |
+| `ven_entrega_historial` | Implementada (`000036`) | Bitácora inmutable de cada cambio de estado de una entrega (`estado_anterior`, `estado_nuevo`, `observaciones`, `usuario_id`, `created_at`) para trazabilidad completa. | **Append-only Audit Log / Timeline**. |
 | `com_compras` | Implementada (`000012`) | Cabecera de compras a proveedores (`consecutivo` generado automáticamente desde `secuencias_documento` si no se envía, único por empresa; `numero_factura_proveedor`, `tercero_empresa_rol_id`, `proveedor_nombre`, `moneda_id`, `estado`, fechas de compra y vencimiento, `subtotal`, `total_iva`, `total`, `observaciones`, `usuario_id`, `sucursal_id` y `deleted_at`). | **Header–Detail + Multi-tenant con FK compuesta + Soft Delete**. |
 | `com_compras_detalle` | Implementada (`000012`) | Ítems comprados vinculados a `com_compras` y `articulos` (`articulo_id`, `descripcion`, `cantidad`, `costo_unitario`, `subtotal`, `impuesto`, `total`). | **Header–Detail**. |
 
@@ -399,3 +401,52 @@ Cada empresa administra de forma independiente los medios de pago aceptados en s
 - **API y UI:**
   - Endpoints bajo `/api/v1/empresas/metodos-pago` (`GET`, `POST`, `PATCH /:id`, `DELETE /:id`).
   - Configuración CRUD en **Gestión de empresa** (`/gestion-empresa`) y lista desplegable de métodos de pago activos en **Ventas** (`/ventas`).
+
+---
+
+### Control de Entregas y Despacho de Ventas (`000036_init_ven_entregas`)
+
+Permite separar el momento financiero/comercial de la venta (`ven_ventas`) del ciclo logístico de preparación y entrega al cliente, llevando trazabilidad completa de qué ocurrió con cada pedido (pendiente, empacando, en camino, entregado, entrega parcial, devuelto o cancelado).
+
+```mermaid
+erDiagram
+    ven_ventas ||--o{ ven_entregas : "despacha (1:N)"
+    ven_entregas ||--|{ ven_entrega_historial : "registra cambios (1:N)"
+    sucursales ||--o{ ven_entregas : "prepara"
+    usuarios ||--o{ ven_entregas : "responsable"
+    usuarios ||--o{ ven_entrega_historial : "registra"
+```
+
+#### Estructura de `ven_entregas`
+
+| Campo | Tipo | Clave | Descripción |
+|---|---|---|---|
+| `id` | `BIGINT` | PK | Identificador de la entrega (con `UNIQUE (id, empresa_id)`) |
+| `empresa_id` | `INT` | FK → `empresas.id` | Tenant propietario |
+| `venta_id` | `BIGINT` | FK → `ven_ventas (id, empresa_id)` | Venta asociada (soporta 1:1 o 1:N para entregas parciales/reintentos) |
+| `sucursal_id` | `INT` | FK → `sucursales (id, empresa_id)` | Sucursal que alista/despacha el pedido |
+| `estado_entrega` | `VARCHAR(30)` | `CHECK` | Estado actual: `PENDIENTE`, `CONFIRMADO`, `EMPACANDO`, `LISTO_PARA_ENVIO`, `EN_CAMINO`, `ENTREGADO`, `ENTREGA_PARCIAL`, `DEVUELTO`, `CANCELADO` |
+| `tipo_entrega` | `VARCHAR(30)` | `CHECK` | Modalidad: `RETIRO_TIENDA`, `DOMICILIO`, `TRANSPORTADORA` |
+| `direccion_entrega` | `VARCHAR(255)` (null) | — | Dirección de destino (para domicilio o envío) |
+| `receptor_nombre` | `VARCHAR(150)` (null) | — | Nombre de quien recibe el pedido |
+| `receptor_telefono` | `VARCHAR(50)` (null) | — | Teléfono de contacto para la entrega |
+| `transportadora` | `VARCHAR(100)` (null) | — | Empresa transportadora o mensajero |
+| `numero_guia` | `VARCHAR(100)` (null) | — | Número de guía / tracking del envío |
+| `fecha_estimada_entrega` | `TIMESTAMPTZ` (null) | — | Fecha prometida de entrega |
+| `fecha_entrega_real` | `TIMESTAMPTZ` (null) | — | Fecha/hora efectiva en que se marcó como `ENTREGADO` |
+| `usuario_responsable_id` | `BIGINT` (null) | FK → `usuarios.id` | Usuario encargado del alistamiento/despacho |
+| `observaciones` | `TEXT` (null) | — | Notas operativas de la entrega |
+| `created_at` / `updated_at` / `deleted_at` | `TIMESTAMPTZ` | — | Auditoría y soft delete |
+
+#### Estructura de `ven_entrega_historial`
+
+| Campo | Tipo | Clave | Descripción |
+|---|---|---|---|
+| `id` | `BIGINT` | PK | Identificador del evento en la bitácora |
+| `empresa_id` | `INT` | FK → `empresas.id` | Tenant propietario |
+| `entrega_id` | `BIGINT` | FK → `ven_entregas (id, empresa_id)` | Entrega a la que pertenece el evento |
+| `estado_anterior` | `VARCHAR(30)` (null) | — | Estado previo (`NULL` en la creación inicial) |
+| `estado_nuevo` | `VARCHAR(30)` | — | Nuevo estado registrado |
+| `observaciones` | `TEXT` (null) | — | Motivo o detalle del cambio (ej. *"Empacado en 2 cajas"*, *"Cliente ausente"*) |
+| `usuario_id` | `BIGINT` | FK → `usuarios.id` | Usuario que registró el cambio |
+| `created_at` | `TIMESTAMPTZ` | — | Marca temporal UTC del cambio de estado |
