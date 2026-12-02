@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"tesserak/backend/internal/consecutivos"
+	"tesserak/backend/internal/empresas"
 	"tesserak/backend/internal/httpx"
 	"tesserak/backend/internal/inventario"
 	"tesserak/backend/internal/lealtad"
@@ -27,6 +28,7 @@ var (
 	ErrConsecutivoDuplicado = httpx.NewError(http.StatusConflict, "consecutivo_duplicado", "ya existe una venta activa con ese consecutivo en la empresa")
 	ErrReferenciaInvalida   = httpx.NewError(http.StatusUnprocessableEntity, "referencia_invalida", "alguna de las referencias indicadas (sucursal, ubicación, cliente, moneda o artículo) no es válida")
 	ErrClienteInvalido      = httpx.NewError(http.StatusUnprocessableEntity, "cliente_invalido", "el cliente indicado no existe, está inactivo o no tiene el rol CLIENTE")
+	ErrMetodoPagoInvalido   = httpx.NewError(http.StatusUnprocessableEntity, "metodo_pago_invalido", "el método de pago indicado no existe, está inactivo o no pertenece a la empresa")
 	ErrUbicacionRequerida   = httpx.NewError(http.StatusUnprocessableEntity, "ubicacion_requerida", "no existe una ubicación activa configurada para descontar el inventario")
 	ErrArticulosInvalidos   = httpx.NewError(http.StatusUnprocessableEntity, "articulo_invalido", "uno o más artículos indicados no existen o no pertenecen a la empresa")
 	ErrFechaInvalida        = httpx.NewError(http.StatusBadRequest, "fecha_invalida", "el formato de fecha debe ser YYYY-MM-DD o RFC3339")
@@ -113,6 +115,26 @@ func (s *Service) Crear(ctx context.Context, empresaID, sucursalDefaultID int32,
 			}
 		}
 
+		// Método de pago: valida que pertenezca a la empresa o usa "Efectivo" por defecto
+		var metodoPagoID *int32
+		if req.MetodoPagoID != nil {
+			okMP, err := tx.MetodoPagoBelongsToEmpresa(ctx, empresaID, *req.MetodoPagoID)
+			if err != nil {
+				return err
+			}
+			if !okMP {
+				return ErrMetodoPagoInvalido
+			}
+			mp := *req.MetodoPagoID
+			metodoPagoID = &mp
+		} else {
+			mpDef, err := empresas.AsegurarMetodoPagoEfectivoTx(ctx, tx.DB(), empresaID)
+			if err != nil {
+				return err
+			}
+			metodoPagoID = &mpDef
+		}
+
 		consecutivo := strings.TrimSpace(req.Consecutivo)
 		if consecutivo == "" {
 			consecutivo, err = consecutivos.GenerarConsecutivoTx(ctx, tx.DB(), empresaID, consecutivos.TipoVenta, fechaVenta)
@@ -128,6 +150,7 @@ func (s *Service) Crear(ctx context.Context, empresaID, sucursalDefaultID int32,
 			ClienteID:        clienteID,
 			Consecutivo:      consecutivo,
 			MonedaID:         req.MonedaID,
+			MetodoPagoID:     metodoPagoID,
 			Estado:           estado,
 			FechaVenta:       fechaVenta,
 			FechaVencimiento: fechaVencimiento,
@@ -329,6 +352,16 @@ func (s *Service) Actualizar(ctx context.Context, empresaID int32, id int64, req
 		}
 		if req.MonedaID != nil {
 			cambios["moneda_id"] = *req.MonedaID
+		}
+		if req.MetodoPagoID != nil {
+			okMP, err := tx.MetodoPagoBelongsToEmpresa(ctx, empresaID, *req.MetodoPagoID)
+			if err != nil {
+				return err
+			}
+			if !okMP {
+				return ErrMetodoPagoInvalido
+			}
+			cambios["metodo_pago_id"] = *req.MetodoPagoID
 		}
 		if req.Estado != nil {
 			cambios["estado"] = *req.Estado

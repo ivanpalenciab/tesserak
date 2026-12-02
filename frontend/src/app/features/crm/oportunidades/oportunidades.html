@@ -257,17 +257,15 @@
             <input type="text" formControlName="nombre_cliente" placeholder="Ej. Acme S.A." />
           </label>
 
-          <label class="field">
+          <div class="field">
             <span>Cliente ERP (Tercero)</span>
-            <select formControlName="tercero_id">
-              <option [ngValue]="null">Sin cliente ERP vinculado</option>
-              @for (t of terceros(); track t.id) {
-                <option [ngValue]="t.id">
-                  {{ t.razon_social }} ({{ t.tipo_identificacion }} {{ t.numero_identificacion }})
-                </option>
-              }
-            </select>
-          </label>
+            <app-tercero-autocomplete
+              formControlName="tercero_id"
+              [preloaded]="terceros()"
+              emptyOptionLabel="Sin cliente ERP vinculado"
+              placeholder="Buscar cliente por cédula, NIT o nombre..."
+            />
+          </div>
 
           <label class="field">
             <span>Lista de precios (ERP)</span>

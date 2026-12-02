@@ -9,6 +9,7 @@ import { ApiErrorBody } from '../../../core/auth/auth.models';
 import { InventarioService } from '../../inventario/inventario.service';
 import { SucursalOption, Ubicacion } from '../../inventario/inventario.models';
 import { Tercero } from '../../terceros/terceros.models';
+import { TerceroAutocompleteComponent } from '../../../shared/components/tercero-autocomplete/tercero-autocomplete';
 import { CrmService } from '../crm.service';
 import {
   CatalogoArticuloERPItem,
@@ -24,7 +25,7 @@ type ErpTab = 'items' | 'cotizaciones' | 'venta' | 'perfil';
 @Component({
   selector: 'app-oportunidad-erp-drawer',
   standalone: true,
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink, TerceroAutocompleteComponent],
   template: `
     @if (oportunidad) {
       <div class="erp-backdrop" (click)="cerrar.emit()">
@@ -309,15 +310,16 @@ type ErpTab = 'items' | 'cotizaciones' | 'venta' | 'perfil';
                       </select>
                     </label>
 
-                    <label class="field span-2">
+                    <div class="field span-2">
                       <span>Cliente ERP (Tercero)</span>
-                      <select [(ngModel)]="ventaClienteId">
-                        <option [ngValue]="null">Consumidor Final (automático)</option>
-                        @for (t of terceros; track t.id) {
-                          <option [ngValue]="t.id">{{ t.razon_social }} ({{ t.tipo_identificacion }} {{ t.numero_identificacion }})</option>
-                        }
-                      </select>
-                    </label>
+                      <app-tercero-autocomplete
+                        [(ngModel)]="ventaClienteId"
+                        rolCodigo="CLIENTE"
+                        [preloaded]="terceros"
+                        emptyOptionLabel="Consumidor Final (automático)"
+                        placeholder="Buscar cliente por cédula, NIT o nombre..."
+                      />
+                    </div>
 
                     <label class="field">
                       <span>Sucursal</span>

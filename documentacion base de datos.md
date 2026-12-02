@@ -192,12 +192,13 @@ Permite gestionar múltiples esquemas comerciales de precios por empresa (genera
 | `inv_movimientos_detalle` | Implementada (`000017`) | Líneas de cada documento de inventario con `articulo_id`, `ubicacion_origen_id`, `ubicacion_destino_id`, `cantidad` y `costo_unitario`. | **Header–Detail + Ledger de inventario (Kardex)**. |
 | `inv_stock` | Implementada (`000017`) | Saldo actual (`cantidad >= 0`) y `costo_promedio` ponderado por `articulo_id` y `ubicacion_id`, con FKs compuestas a `(articulo_id, empresa_id)` y `(ubicacion_id, empresa_id)`. | **Materialized Balance / Snapshot de existencias**. |
 
-### 3.9 Ventas y Compras
+### 3.9 Ventas, Medios de Pago y Compras
 
 | Tabla | Estado | Para qué sirve | Patrón de diseño |
 |---|---|---|---|
-| `ventas` | Diseñada | Cabecera de ventas (consecutivo, empresa, sucursal, cliente vía `tercero_empresa_rol_id`, vendedor, estado, subtotal, descuentos, impuestos y total). | **Header–Detail + Documento transaccional** (se anula por `estado`, no se borra). |
-| `ventas_detalle` | Diseñada | Ítems vendidos con cantidad, precio unitario, descuento, impuesto y total por línea. | **Header–Detail**. |
+| `metodos_pago` | Implementada (`000035`) | Catálogo multi-tenant de medios de pago aceptados por cada empresa (`empresa_id`, `nombre` único activo por empresa, `descripcion`, `es_defecto`, `activo`, `deleted_at`). Cada empresa nace automáticamente con **`Efectivo`** (`es_defecto = TRUE`). | **Catálogo Multi-tenant + Soft Delete + Trigger de semilla por defecto**. |
+| `ven_ventas` | Implementada (`000019`, `000031`, `000035`) | Cabecera de ventas (consecutivo, empresa, sucursal, ubicación, cliente vía `cliente_id`, `metodo_pago_id`, vendedor, estado, subtotal, impuestos, redención de lealtad y total). | **Header–Detail + Multi-tenant con FK compuestas + Soft Delete**. |
+| `ven_ventas_detalle` | Implementada (`000019`) | Ítems vendidos con cantidad, precio unitario, impuesto y total por línea. | **Header–Detail**. |
 | `com_compras` | Implementada (`000012`) | Cabecera de compras a proveedores (`consecutivo` generado automáticamente desde `secuencias_documento` si no se envía, único por empresa; `numero_factura_proveedor`, `tercero_empresa_rol_id`, `proveedor_nombre`, `moneda_id`, `estado`, fechas de compra y vencimiento, `subtotal`, `total_iva`, `total`, `observaciones`, `usuario_id`, `sucursal_id` y `deleted_at`). | **Header–Detail + Multi-tenant con FK compuesta + Soft Delete**. |
 | `com_compras_detalle` | Implementada (`000012`) | Ítems comprados vinculados a `com_compras` y `articulos` (`articulo_id`, `descripcion`, `cantidad`, `costo_unitario`, `subtotal`, `impuesto`, `total`). | **Header–Detail**. |
 
@@ -373,3 +374,28 @@ Arquitectura híbrida que soporta simultáneamente programas **locales** (`LOCAL
   - `lealtad_redenciones`: documento 1:1 con `transaccion_id` único que registra `puntos_redimidos`, `monto_descontado = puntos_redimidos × valor_punto_redencion`, `moneda_id`, `venta_id` (opcional) y `estado` (`APLICADA`/`ANULADA`).
   - **Integración atómica con `ven_ventas` (`000031`):** agrega `puntos_redimidos` y `descuento_lealtad` a `ven_ventas`. Al crear una venta (`REGISTRADA`/`PAGADA`) ejecuta opcionalmente `RedimirPorVentaTx` (con bloqueo `FOR UPDATE` y tope contra saldo y total) y luego `AcumularPorVentaTx` sobre el total neto pagado. Al anular (`ANULADA`) o eliminar la venta ejecuta `RevertirPorVentaTx` de forma idempotente.
   - **Conciliación y vencimientos:** el administrador del plan puede consultar el balance por empresa aliada (emitidos vs. redimidos) y procesar lotes vencidos (`VENCIMIENTO`) de forma idempotente usando `vencimiento_procesado`.
+
+---
+
+### Métodos de Pago por Empresa (`000035_init_metodos_pago`)
+
+Cada empresa administra de forma independiente los medios de pago aceptados en sus ventas (ej. Efectivo, Tarjeta, Transferencia, Nequi, Daviplata):
+
+- **`metodos_pago`**:
+  - `id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY`
+  - `empresa_id INT NOT NULL REFERENCES empresas (id)` (aislamiento multi-tenant)
+  - `nombre VARCHAR(100) NOT NULL` con índice único parcial `ux_metodos_pago_empresa_nombre (empresa_id, lower(nombre)) WHERE deleted_at IS NULL`
+  - `descripcion VARCHAR(255)` (opcional)
+  - `es_defecto BOOLEAN NOT NULL DEFAULT FALSE` (protege el método por defecto contra eliminación)
+  - `activo BOOLEAN NOT NULL DEFAULT TRUE`
+  - `created_at`, `updated_at`, `deleted_at` (`TIMESTAMPTZ`, soft delete)
+  - Constraint `uq_metodos_pago_id_empresa UNIQUE (id, empresa_id)` para habilitar claves foráneas compuestas.
+- **Método por defecto `Efectivo` automático:**
+  - La migración `000035` realiza backfill de `Efectivo` (`es_defecto = TRUE`, `activo = TRUE`) para todas las empresas activas existentes y actualiza las ventas históricas sin método asignado.
+  - El trigger `trg_empresas_crear_metodo_pago_efectivo` (`AFTER INSERT ON empresas`) y el helper `empresas.AsegurarMetodoPagoEfectivoTx` garantizan que toda empresa nueva nazca automáticamente con **`Efectivo`**.
+- **Integración con `ven_ventas`:**
+  - Agrega la columna `metodo_pago_id INT` con clave foránea compuesta `fk_ven_ventas_metodo_pago_empresa (metodo_pago_id, empresa_id) → metodos_pago (id, empresa_id)` e índice `ix_ven_ventas_empresa_metodo_pago`.
+  - Si al registrar una venta no se envía `metodo_pago_id`, el servicio asigna automáticamente el método **`Efectivo`** de la empresa.
+- **API y UI:**
+  - Endpoints bajo `/api/v1/empresas/metodos-pago` (`GET`, `POST`, `PATCH /:id`, `DELETE /:id`).
+  - Configuración CRUD en **Gestión de empresa** (`/gestion-empresa`) y lista desplegable de métodos de pago activos en **Ventas** (`/ventas`).

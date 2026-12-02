@@ -11,6 +11,7 @@ import { GestionEmpresaService } from '../gestion-empresa.service';
 import {
   EmpresaDetalle,
   FrecuenciaReinicio,
+  MetodoPago,
   SecuenciaDocumento,
   SucursalDetalle,
   TipoDocumentoConsecutivo,
@@ -56,6 +57,20 @@ export class GestionEmpresaComponent implements OnInit {
   readonly ubicaciones = signal<Ubicacion[]>([]);
   readonly sucursales = signal<SucursalOption[]>([]);
   readonly sucursalesEmpresa = signal<SucursalDetalle[]>([]);
+  readonly metodosPago = signal<MetodoPago[]>([]);
+
+  // Controles de medios de pago (crear, editar, activar/desactivar, soft delete)
+  readonly modalMpAbierto = signal(false);
+  readonly savingMp = signal(false);
+  readonly modalMpError = signal<string | null>(null);
+  readonly editandoMp = signal<MetodoPago | null>(null);
+  readonly mpAEliminar = signal<MetodoPago | null>(null);
+
+  readonly formMp = this.fb.group({
+    nombre: ['', [Validators.required, Validators.maxLength(100)]],
+    descripcion: ['', [Validators.maxLength(255)]],
+    activo: [true],
+  });
 
   // Controles de sucursales (crear, editar, activar/desactivar, soft delete)
   readonly modalSucAbierto = signal(false);
@@ -125,6 +140,9 @@ export class GestionEmpresaComponent implements OnInit {
       sucursalesEmpresa: this.esAdministrador()
         ? this.svc.listarSucursales().pipe(catchError(() => of([] as SucursalDetalle[])))
         : of([] as SucursalDetalle[]),
+      metodosPago: this.svc
+        .listarMetodosPago()
+        .pipe(catchError(() => of([] as MetodoPago[]))),
     }).subscribe({
       next: ({
         empresa,
@@ -134,12 +152,14 @@ export class GestionEmpresaComponent implements OnInit {
         ubicaciones,
         sucursales,
         sucursalesEmpresa,
+        metodosPago,
       }) => {
         this.empresa.set(empresa);
         this.usuarioDetalle.set(usuario);
         this.ubicaciones.set(ubicaciones);
         this.sucursales.set(sucursales);
         this.sucursalesEmpresa.set(sucursalesEmpresa);
+        this.metodosPago.set(metodosPago);
 
         const secPorTipo = new Map(secuencias.map((s) => [s.tipo_documento_id, s]));
         const items: SecuenciaItemForm[] = tipos
@@ -598,6 +618,126 @@ export class GestionEmpresaComponent implements OnInit {
         this.confirmRegenerarAbierto.set(false);
         this.errorMensaje.set(
           this.extraerMensajeError(err, 'No se pudo cambiar la key del usuario.'),
+        );
+      },
+    });
+  }
+
+  // =====================================================================
+  // Medios de pago aceptados por la empresa
+  // =====================================================================
+
+  abrirNuevoMetodoPago(): void {
+    this.editandoMp.set(null);
+    this.modalMpError.set(null);
+    this.formMp.reset({ nombre: '', descripcion: '', activo: true });
+    this.modalMpAbierto.set(true);
+  }
+
+  abrirEditarMetodoPago(mp: MetodoPago): void {
+    this.editandoMp.set(mp);
+    this.modalMpError.set(null);
+    this.formMp.reset({
+      nombre: mp.nombre,
+      descripcion: mp.descripcion ?? '',
+      activo: mp.activo,
+    });
+    this.modalMpAbierto.set(true);
+  }
+
+  cerrarModalMp(): void {
+    if (this.savingMp()) return;
+    this.modalMpAbierto.set(false);
+    this.editandoMp.set(null);
+    this.modalMpError.set(null);
+  }
+
+  guardarMetodoPago(): void {
+    this.modalMpError.set(null);
+    if (this.formMp.invalid) {
+      this.formMp.markAllAsTouched();
+      return;
+    }
+    const raw = this.formMp.getRawValue();
+    const edit = this.editandoMp();
+    this.savingMp.set(true);
+
+    const req$ = edit
+      ? this.svc.actualizarMetodoPago(edit.id, {
+          nombre: (raw.nombre ?? '').trim(),
+          descripcion: (raw.descripcion ?? '').trim() || null,
+          activo: Boolean(raw.activo),
+        })
+      : this.svc.crearMetodoPago({
+          nombre: (raw.nombre ?? '').trim(),
+          descripcion: (raw.descripcion ?? '').trim() || null,
+          activo: Boolean(raw.activo),
+        });
+
+    req$.subscribe({
+      next: (guardado) => {
+        this.savingMp.set(false);
+        this.modalMpAbierto.set(false);
+        this.editandoMp.set(null);
+        if (edit) {
+          this.metodosPago.update((list) =>
+            list.map((x) => (x.id === guardado.id ? guardado : x)),
+          );
+          this.mostrarExito(`Medio de pago "${guardado.nombre}" actualizado.`);
+        } else {
+          this.metodosPago.update((list) => [...list, guardado]);
+          this.mostrarExito(`Medio de pago "${guardado.nombre}" agregado.`);
+        }
+      },
+      error: (err) => {
+        this.savingMp.set(false);
+        this.modalMpError.set(
+          this.extraerMensajeError(err, 'No se pudo guardar el medio de pago.'),
+        );
+      },
+    });
+  }
+
+  toggleActivoMetodoPago(mp: MetodoPago): void {
+    this.svc.actualizarMetodoPago(mp.id, { activo: !mp.activo }).subscribe({
+      next: (upd) => {
+        this.metodosPago.update((list) => list.map((x) => (x.id === upd.id ? upd : x)));
+        this.mostrarExito(
+          `Medio de pago "${upd.nombre}" ${upd.activo ? 'activado' : 'desactivado'}.`,
+        );
+      },
+      error: (err) => {
+        this.errorMensaje.set(
+          this.extraerMensajeError(err, 'No se pudo actualizar el estado del medio de pago.'),
+        );
+      },
+    });
+  }
+
+  solicitarEliminarMetodoPago(mp: MetodoPago): void {
+    this.mpAEliminar.set(mp);
+  }
+
+  cancelarEliminarMetodoPago(): void {
+    this.mpAEliminar.set(null);
+  }
+
+  confirmarEliminarMetodoPago(): void {
+    const target = this.mpAEliminar();
+    if (!target) return;
+    this.savingMp.set(true);
+    this.svc.eliminarMetodoPago(target.id).subscribe({
+      next: () => {
+        this.savingMp.set(false);
+        this.mpAEliminar.set(null);
+        this.metodosPago.update((list) => list.filter((x) => x.id !== target.id));
+        this.mostrarExito(`Medio de pago "${target.nombre}" eliminado.`);
+      },
+      error: (err) => {
+        this.savingMp.set(false);
+        this.mpAEliminar.set(null);
+        this.errorMensaje.set(
+          this.extraerMensajeError(err, 'No se pudo eliminar el medio de pago.'),
         );
       },
     });

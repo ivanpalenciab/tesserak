@@ -11,6 +11,7 @@ import { Tercero } from '../../terceros/terceros.models';
 import { PreciosService } from '../../precios/precios.service';
 import { ListaPrecio } from '../../precios/precios.models';
 import { CrmService } from '../crm.service';
+import { TerceroAutocompleteComponent } from '../../../shared/components/tercero-autocomplete/tercero-autocomplete';
 import { OportunidadErpDrawerComponent } from './oportunidad-erp-drawer';
 import {
   ActualizarOportunidadRequest,
@@ -26,7 +27,7 @@ import {
 @Component({
   selector: 'app-crm-oportunidades',
   standalone: true,
-  imports: [ReactiveFormsModule, CurrencyPipe, OportunidadErpDrawerComponent],
+  imports: [ReactiveFormsModule, CurrencyPipe, OportunidadErpDrawerComponent, TerceroAutocompleteComponent],
   templateUrl: './oportunidades.html',
   styleUrl: './oportunidades.scss',
 })

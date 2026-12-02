@@ -361,36 +361,13 @@
             </label>
 
             <div class="field full">
-              <span>Buscar cliente</span>
-              <div class="input-with-btn">
-                <input
-                  type="search"
-                  placeholder="Nombre, documento o email..."
-                  [ngModel]="filtroClienteSearch()"
-                  [ngModelOptions]="{ standalone: true }"
-                  (ngModelChange)="filtroClienteSearch.set($event)"
-                  (keyup.enter)="buscarClientesTerceros()"
-                />
-                <button type="button" class="btn-secondary" (click)="buscarClientesTerceros()" [disabled]="loadingClientes()">
-                  {{ loadingClientes() ? 'Buscando...' : 'Buscar' }}
-                </button>
-              </div>
-            </div>
-
-            <label class="field full">
               <span>Cliente (rol CLIENTE) *</span>
-              <select formControlName="tercero_id">
-                <option [ngValue]="0" disabled>Selecciona un cliente...</option>
-                @for (cli of clientes(); track cli.id) {
-                  <option [ngValue]="cli.id">
-                    {{ cli.razon_social }} — {{ cli.tipo_identificacion }} {{ cli.numero_identificacion }}
-                  </option>
-                }
-              </select>
-              @if (clientes().length === 0 && !loadingClientes()) {
-                <small class="muted">No se encontraron clientes activos con rol CLIENTE.</small>
-              }
-            </label>
+              <app-tercero-autocomplete
+                formControlName="tercero_id"
+                rolCodigo="CLIENTE"
+                placeholder="Buscar cliente por cédula, NIT o nombre..."
+              />
+            </div>
 
             <label class="field full">
               <span>País por defecto (si el cliente no tiene país asignado)</span>

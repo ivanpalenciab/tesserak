@@ -272,6 +272,82 @@
       }
     </section>
 
+    <!-- Sección 2.5: Medios de pago aceptados -->
+    <section class="panel" aria-label="Medios de pago aceptados">
+      <div class="panel-header">
+        <div>
+          <h2>Medios de pago aceptados</h2>
+          <p class="subtitle">
+            Configura los métodos de pago habilitados para tu empresa (ej. Efectivo, Tarjeta,
+            Transferencia, Nequi, Daviplata). Los activos aparecerán en el módulo de Ventas.
+          </p>
+        </div>
+        @if (esAdministrador()) {
+          <button type="button" class="btn-primary" (click)="abrirNuevoMetodoPago()">
+            + Nuevo medio de pago
+          </button>
+        }
+      </div>
+
+      @if (metodosPago().length === 0) {
+        <div class="empty-box">No hay medios de pago configurados para esta empresa.</div>
+      } @else {
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>Descripción</th>
+                <th>Estado</th>
+                @if (esAdministrador()) {
+                  <th class="actions-col">Acciones</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (mp of metodosPago(); track mp.id) {
+                <tr>
+                  <td>
+                    <strong>{{ mp.nombre }}</strong>
+                    @if (mp.es_defecto) {
+                      <span class="status-badge" style="margin-left: 0.4rem;">Por defecto</span>
+                    }
+                  </td>
+                  <td>{{ mp.descripcion || '—' }}</td>
+                  <td>
+                    <span class="status-badge" [class.inactive]="!mp.activo">
+                      {{ mp.activo ? 'Activo' : 'Inactivo' }}
+                    </span>
+                  </td>
+                  @if (esAdministrador()) {
+                    <td class="actions-col">
+                      <div class="row-actions">
+                        <button type="button" class="btn-icon" (click)="abrirEditarMetodoPago(mp)">
+                          Editar
+                        </button>
+                        <button type="button" class="btn-icon" (click)="toggleActivoMetodoPago(mp)">
+                          {{ mp.activo ? 'Desactivar' : 'Activar' }}
+                        </button>
+                        @if (!mp.es_defecto) {
+                          <button
+                            type="button"
+                            class="btn-icon danger"
+                            (click)="solicitarEliminarMetodoPago(mp)"
+                          >
+                            Eliminar
+                          </button>
+                        }
+                      </div>
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
     <!-- Sección 3: Key del usuario -->
     <section class="panel" aria-label="Key del usuario">
       <div class="panel-header">
@@ -594,6 +670,114 @@
           [disabled]="regenerandoKey()"
         >
           {{ regenerandoKey() ? 'Cambiando...' : 'Sí, cambiar key' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Modal Crear / Editar Medio de Pago -->
+@if (modalMpAbierto()) {
+  <div class="modal-backdrop" (click)="cerrarModalMp()">
+    <div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h2>{{ editandoMp() ? 'Editar medio de pago' : 'Nuevo medio de pago' }}</h2>
+        <button type="button" class="btn-close" (click)="cerrarModalMp()" aria-label="Cerrar">
+          ×
+        </button>
+      </div>
+
+      <form class="modal-form" [formGroup]="formMp" (ngSubmit)="guardarMetodoPago()">
+        @if (modalMpError(); as err) {
+          <div class="alert error" role="alert">{{ err }}</div>
+        }
+
+        <div class="form-grid">
+          <label class="field full">
+            <span>Nombre *</span>
+            <input
+              type="text"
+              formControlName="nombre"
+              placeholder="Ej: Tarjeta crédito, Transferencia bancaria, Nequi..."
+            />
+            @if (formMp.controls.nombre.touched && formMp.controls.nombre.invalid) {
+              <small class="field-error">Ingresa el nombre del medio de pago.</small>
+            }
+          </label>
+
+          <label class="field full">
+            <span>Descripción</span>
+            <input
+              type="text"
+              formControlName="descripcion"
+              placeholder="Detalle opcional (ej. Cuenta ahorros Bancolombia)"
+            />
+          </label>
+        </div>
+
+        <label class="checkbox-field">
+          <input type="checkbox" formControlName="activo" />
+          <span>Medio de pago activo</span>
+        </label>
+
+        <div class="modal-footer">
+          <button
+            type="button"
+            class="btn-secondary"
+            (click)="cerrarModalMp()"
+            [disabled]="savingMp()"
+          >
+            Cancelar
+          </button>
+          <button type="submit" class="btn-primary" [disabled]="savingMp()">
+            {{ savingMp() ? 'Guardando...' : 'Guardar medio de pago' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
+
+<!-- Modal Confirmar Eliminar Medio de Pago -->
+@if (mpAEliminar(); as target) {
+  <div class="modal-backdrop" (click)="cancelarEliminarMetodoPago()">
+    <div
+      class="modal-card confirm-card"
+      (click)="$event.stopPropagation()"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div class="modal-header">
+        <h2>Eliminar medio de pago</h2>
+        <button
+          type="button"
+          class="btn-close"
+          (click)="cancelarEliminarMetodoPago()"
+          aria-label="Cerrar"
+        >
+          ×
+        </button>
+      </div>
+      <p class="confirm-text">
+        ¿Seguro que deseas eliminar el medio de pago <strong>{{ target.nombre }}</strong>? Se
+        aplicará eliminación lógica (soft delete) conservando el historial de ventas anteriores.
+      </p>
+      <div class="modal-footer">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="cancelarEliminarMetodoPago()"
+          [disabled]="savingMp()"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          class="btn-danger"
+          (click)="confirmarEliminarMetodoPago()"
+          [disabled]="savingMp()"
+        >
+          {{ savingMp() ? 'Eliminando...' : 'Eliminar' }}
         </button>
       </div>
     </div>

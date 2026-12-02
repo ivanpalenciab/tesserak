@@ -11,6 +11,7 @@ import { ProductosService } from '../../productos/productos.service';
 import { Producto } from '../../productos/productos.models';
 import { TercerosService } from '../../terceros/terceros.service';
 import { RolTercero, Tercero } from '../../terceros/terceros.models';
+import { TerceroAutocompleteComponent } from '../../../shared/components/tercero-autocomplete/tercero-autocomplete';
 import { ComprasService } from '../compras.service';
 import {
   ActualizarCompraRequest,
@@ -37,7 +38,7 @@ export const ESTADOS_COMPRA_OPCIONES: { value: EstadoCompra; label: string }[] =
 @Component({
   selector: 'app-compras',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, TerceroAutocompleteComponent],
   templateUrl: './compras.html',
   styleUrl: './compras.scss',
 })

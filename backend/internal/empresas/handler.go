@@ -44,6 +44,8 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 		sucs.DELETE("/:id", h.eliminarSucursal)
 	}
 
+	h.registerMetodosPagoRoutes(g)
+
 	g.POST("", h.crear)
 	g.GET("", h.listar)
 	g.GET("/:id", h.obtener)

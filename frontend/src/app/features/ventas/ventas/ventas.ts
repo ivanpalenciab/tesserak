@@ -15,6 +15,9 @@ import { PreciosService } from '../../precios/precios.service';
 import { DetallePrecio, ListaPrecio } from '../../precios/precios.models';
 import { LealtadOperacionService } from '../../lealtad/lealtad.service';
 import { CuentaClienteLealtad, ProgramaOperacionLealtad } from '../../lealtad/lealtad.models';
+import { GestionEmpresaService } from '../../administracion/gestion-empresa.service';
+import { MetodoPago } from '../../administracion/gestion-empresa.models';
+import { TerceroAutocompleteComponent } from '../../../shared/components/tercero-autocomplete/tercero-autocomplete';
 import { VentasService } from '../ventas.service';
 import {
   CrearVentaRequest,
@@ -35,7 +38,7 @@ export const ESTADOS_VENTA: { value: EstadoVenta; label: string }[] = [
 @Component({
   selector: 'app-ventas',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, TerceroAutocompleteComponent],
   templateUrl: './ventas.html',
   styleUrl: './ventas.scss',
 })
@@ -46,6 +49,7 @@ export class VentasComponent implements OnInit {
   private readonly invSvc = inject(InventarioService);
   private readonly preciosSvc = inject(PreciosService);
   private readonly lealtadSvc = inject(LealtadOperacionService);
+  private readonly gestionEmpresaSvc = inject(GestionEmpresaService);
   private readonly auth = inject(AuthService);
   private readonly fb = inject(FormBuilder);
 
@@ -105,6 +109,7 @@ export class VentasComponent implements OnInit {
 
   // Modal eliminar (soft delete)
   readonly ventaAEliminar = signal<Venta | null>(null);
+  readonly metodosPago = signal<MetodoPago[]>([]);
 
   readonly totalPaginas = computed(() => Math.max(1, Math.ceil(this.total() / this.pageSize)));
   readonly articulosMap = computed(() => new Map(this.articulos().map((a) => [a.id, a])));
@@ -119,6 +124,7 @@ export class VentasComponent implements OnInit {
   readonly form = this.fb.group({
     cliente_id: [null as number | null, [Validators.required]],
     ubicacion_id: [null as number | null, [Validators.required]],
+    metodo_pago_id: [null as number | null, [Validators.required]],
     estado: ['REGISTRADA' as EstadoVenta, [Validators.required]],
     fecha_venta: [this.hoyISO(), [Validators.required]],
     fecha_vencimiento: [''],
@@ -155,7 +161,10 @@ export class VentasComponent implements OnInit {
       programasLealtad: this.lealtadSvc
         .listarProgramasAdheridos()
         .pipe(catchError(() => of([] as ProgramaOperacionLealtad[]))),
-    }).subscribe(({ articulos, gruposImpuesto, terceros, ubicaciones, listasPrecios, programasLealtad }) => {
+      metodosPago: this.gestionEmpresaSvc
+        .listarMetodosPago(true)
+        .pipe(catchError(() => of([] as MetodoPago[]))),
+    }).subscribe(({ articulos, gruposImpuesto, terceros, ubicaciones, listasPrecios, programasLealtad, metodosPago }) => {
       this.articulos.set(articulos.data ?? []);
       this.gruposImpuesto.set(gruposImpuesto);
       const soloClientes = (terceros.data ?? []).filter((t) =>
@@ -164,6 +173,7 @@ export class VentasComponent implements OnInit {
       this.clientes.set(soloClientes);
       this.ubicaciones.set(ubicaciones);
       this.programasLealtad.set(programasLealtad ?? []);
+      this.metodosPago.set(metodosPago ?? []);
 
       const listas = listasPrecios.data ?? [];
       this.listasPrecios.set(listas);
@@ -355,10 +365,13 @@ export class VentasComponent implements OnInit {
 
     const cf = this.consumidorFinal();
     const ubicDefault = this.ubicaciones()[0]?.id ?? null;
+    const mpDefault =
+      this.metodosPago().find((m) => m.es_defecto)?.id ?? this.metodosPago()[0]?.id ?? null;
 
     this.form.reset({
       cliente_id: cf?.id ?? null,
       ubicacion_id: ubicDefault,
+      metodo_pago_id: mpDefault,
       estado: 'REGISTRADA',
       fecha_venta: this.hoyISO(),
       fecha_vencimiento: '',
@@ -452,6 +465,7 @@ export class VentasComponent implements OnInit {
         this.form.reset({
           cliente_id: completa.cliente_id,
           ubicacion_id: completa.ubicacion_id,
+          metodo_pago_id: completa.metodo_pago_id,
           estado: completa.estado,
           fecha_venta: this.formatearFecha(completa.fecha_venta),
           fecha_vencimiento: completa.fecha_vencimiento
@@ -556,6 +570,7 @@ export class VentasComponent implements OnInit {
       ? this.svc.actualizar(actual.id, {
           cliente_id: v.cliente_id ? Number(v.cliente_id) : undefined,
           ubicacion_id: v.ubicacion_id ? Number(v.ubicacion_id) : undefined,
+          metodo_pago_id: v.metodo_pago_id ? Number(v.metodo_pago_id) : undefined,
           estado: v.estado as EstadoVenta,
           fecha_venta: v.fecha_venta ?? undefined,
           fecha_vencimiento: v.fecha_vencimiento?.trim() || null,
@@ -566,6 +581,7 @@ export class VentasComponent implements OnInit {
       : this.svc.crear({
           cliente_id: v.cliente_id ? Number(v.cliente_id) : null,
           ubicacion_id: v.ubicacion_id ? Number(v.ubicacion_id) : null,
+          metodo_pago_id: v.metodo_pago_id ? Number(v.metodo_pago_id) : null,
           estado: v.estado as EstadoVenta,
           fecha_venta: v.fecha_venta ?? this.hoyISO(),
           fecha_vencimiento: v.fecha_vencimiento?.trim() || null,

@@ -26,6 +26,8 @@ export interface Venta {
   consecutivo: string;
   moneda_id: number | null;
   moneda_codigo?: string;
+  metodo_pago_id: number | null;
+  metodo_pago_nombre?: string;
   estado: EstadoVenta;
   fecha_venta: string;
   fecha_vencimiento: string | null;
@@ -60,6 +62,7 @@ export interface VentaDetalleInput {
 export interface CrearVentaRequest {
   ubicacion_id?: number | null;
   cliente_id?: number | null;
+  metodo_pago_id?: number | null;
   estado?: EstadoVenta;
   fecha_venta: string;
   fecha_vencimiento?: string | null;
@@ -71,6 +74,7 @@ export interface CrearVentaRequest {
 export interface ActualizarVentaRequest {
   ubicacion_id?: number | null;
   cliente_id?: number | null;
+  metodo_pago_id?: number | null;
   estado?: EstadoVenta;
   fecha_venta?: string;
   fecha_vencimiento?: string | null;

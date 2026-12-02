@@ -52,6 +52,9 @@ func (s *Service) Crear(ctx context.Context, req CrearEmpresaRequest) (*EmpresaR
 		if _, err := terceros.AsegurarConsumidorFinalTx(ctx, tx.DB(), e.ID); err != nil {
 			return err
 		}
+		if _, err := AsegurarMetodoPagoEfectivoTx(ctx, tx.DB(), e.ID); err != nil {
+			return err
+		}
 		return nil
 	})
 	if err != nil {

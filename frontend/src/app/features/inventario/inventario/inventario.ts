@@ -8,6 +8,7 @@ import { ProductosService } from '../../productos/productos.service';
 import { Producto } from '../../productos/productos.models';
 import { TercerosService } from '../../terceros/terceros.service';
 import { Tercero } from '../../terceros/terceros.models';
+import { TerceroAutocompleteComponent } from '../../../shared/components/tercero-autocomplete/tercero-autocomplete';
 import { InventarioService } from '../inventario.service';
 import {
   CrearMovimientoRequest,
@@ -22,7 +23,7 @@ import {
 @Component({
   selector: 'app-inventario',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, TerceroAutocompleteComponent],
   templateUrl: './inventario.html',
   styleUrl: './inventario.scss',
 })

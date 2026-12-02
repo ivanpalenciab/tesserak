@@ -21,6 +21,7 @@ type CrearVentaRequest struct {
 	ClienteID        *int64              `json:"cliente_id"        binding:"omitnil,gt=0"`
 	Consecutivo      string              `json:"consecutivo"       binding:"omitempty,max=50"`
 	MonedaID         *int32              `json:"moneda_id"         binding:"omitnil,gt=0"`
+	MetodoPagoID     *int32              `json:"metodo_pago_id"    binding:"omitnil,gt=0"`
 	Estado           *string             `json:"estado"            binding:"omitnil,oneof=BORRADOR REGISTRADA PAGADA ANULADA"`
 	FechaVenta       string              `json:"fecha_venta"       binding:"required"`
 	FechaVencimiento *string             `json:"fecha_vencimiento"`
@@ -35,6 +36,7 @@ type ActualizarVentaRequest struct {
 	ClienteID               *int64               `json:"cliente_id"                binding:"omitnil,gt=0"`
 	Consecutivo             *string              `json:"consecutivo"               binding:"omitnil,min=1,max=50"`
 	MonedaID                *int32               `json:"moneda_id"                 binding:"omitnil,gt=0"`
+	MetodoPagoID            *int32               `json:"metodo_pago_id"            binding:"omitnil,gt=0"`
 	Estado                  *string              `json:"estado"                    binding:"omitnil,oneof=BORRADOR REGISTRADA PAGADA ANULADA"`
 	FechaVenta              *string              `json:"fecha_venta"`
 	FechaVencimiento        *string              `json:"fecha_vencimiento"`
@@ -82,6 +84,8 @@ type VentaResponse struct {
 	Consecutivo          string                 `json:"consecutivo"`
 	MonedaID             *int32                 `json:"moneda_id"`
 	MonedaCodigo         string                 `json:"moneda_codigo,omitempty"`
+	MetodoPagoID         *int32                 `json:"metodo_pago_id"`
+	MetodoPagoNombre     string                 `json:"metodo_pago_nombre,omitempty"`
 	Estado               string                 `json:"estado"`
 	FechaVenta           time.Time              `json:"fecha_venta"`
 	FechaVencimiento     *time.Time             `json:"fecha_vencimiento"`
@@ -114,6 +118,7 @@ func toResponse(v *Venta, includeDetalles bool) VentaResponse {
 		ClienteID:        v.ClienteID,
 		Consecutivo:      v.Consecutivo,
 		MonedaID:         v.MonedaID,
+		MetodoPagoID:     v.MetodoPagoID,
 		Estado:           v.Estado,
 		FechaVenta:       v.FechaVenta,
 		FechaVencimiento: v.FechaVencimiento,
@@ -139,6 +144,9 @@ func toResponse(v *Venta, includeDetalles bool) VentaResponse {
 	}
 	if v.Moneda != nil {
 		resp.MonedaCodigo = v.Moneda.Codigo
+	}
+	if v.MetodoPago != nil {
+		resp.MetodoPagoNombre = v.MetodoPago.Nombre
 	}
 	if v.Usuario != nil {
 		resp.UsuarioNombre = strings.TrimSpace(v.Usuario.Nombres + " " + v.Usuario.Apellidos)
