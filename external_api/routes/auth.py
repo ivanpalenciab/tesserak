@@ -3,10 +3,15 @@ from sqlalchemy.orm import Session
 
 from config.db import get_db
 from config.settings import Settings, get_settings
-from schemas.auth import TokenClaimsResponse, TokenRequest, TokenResponse
+from schemas.auth import (
+    PermisosEfectivosResponse,
+    TokenClaimsResponse,
+    TokenRequest,
+    TokenResponse,
+)
 from schemas.errors import ErrorResponse
 from services.auth_service import authenticate_with_key
-from services.security import get_current_token_claims
+from services.authorization import build_effective_permissions, get_current_user
 
 router = APIRouter(
     prefix="/api/v1/auth",
@@ -161,10 +166,73 @@ def issue_access_token(
                 }
             },
         },
+        status.HTTP_403_FORBIDDEN: {
+            "description": "La empresa o el usuario fueron suspendidos o eliminados tras emitir el token.",
+            "model": ErrorResponse,
+            "content": {
+                "application/json": {
+                    "examples": {
+                        "usuario_inactivo": {
+                            "summary": "Usuario inactivo",
+                            "value": {
+                                "error": {
+                                    "code": "usuario_inactivo",
+                                    "message": "El usuario se encuentra inactivo. Comunícate con el administrador de tu empresa.",
+                                    "details": [],
+                                }
+                            },
+                        },
+                        "empresa_inactiva": {
+                            "summary": "Empresa inactiva",
+                            "value": {
+                                "error": {
+                                    "code": "empresa_inactiva",
+                                    "message": "La empresa asociada al usuario se encuentra suspendida o inactiva.",
+                                    "details": [],
+                                }
+                            },
+                        },
+                    }
+                }
+            },
+        },
     },
 )
 def get_authenticated_context(
-    claims: TokenClaimsResponse = Depends(get_current_token_claims),
+    claims: TokenClaimsResponse = Depends(get_current_user),
 ) -> TokenClaimsResponse:
-    """Devuelve los claims verificados del token Bearer actual."""
+    """Devuelve los claims verificados del token Bearer actual validando sesión activa."""
     return claims
+
+
+@router.get(
+    "/permissions",
+    response_model=PermisosEfectivosResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Consultar matriz de autorización y permisos efectivos",
+    description=(
+        "Evalúa en tiempo real las reglas de autorización de Tesserak para el token Bearer activo "
+        "y devuelve los roles asignados, los módulos activos de la empresa, el alcance de sucursales "
+        "y la matriz completa de permisos efectivos por módulo."
+    ),
+    responses={
+        status.HTTP_200_OK: {
+            "description": "Matriz de permisos efectivos calculada para el usuario autenticado.",
+            "model": PermisosEfectivosResponse,
+        },
+        status.HTTP_401_UNAUTHORIZED: {
+            "description": "Falta el token, su firma es inválida o el token ya expiró.",
+            "model": ErrorResponse,
+        },
+        status.HTTP_403_FORBIDDEN: {
+            "description": "La empresa o el usuario se encuentran inactivos o suspendidos.",
+            "model": ErrorResponse,
+        },
+    },
+)
+def get_effective_permissions(
+    claims: TokenClaimsResponse = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> PermisosEfectivosResponse:
+    """Devuelve la matriz de permisos efectivos del usuario autenticado."""
+    return build_effective_permissions(claims=claims, db=db)

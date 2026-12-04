@@ -163,6 +163,7 @@ def authenticate_with_key(
         sucursal_id=sucursal_principal,
         sucursal_ids=sucursal_ids,
         roles=roles,
+        modulos_activos=modulos_activos,
         nombre_usuario=usuario.nombre_usuario,
         email=usuario.email,
         settings=settings or get_settings(),

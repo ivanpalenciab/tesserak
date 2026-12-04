@@ -1,5 +1,14 @@
 from schemas.auth import (
+    ROL_ADMIN_SUCURSAL,
+    ROL_ADMINISTRADOR,
+    ROL_ASESOR_COMERCIAL,
+    ROL_GESTOR_COMPRAS,
+    ROL_GESTOR_VENTAS,
+    ROL_USUARIO,
+    AlcanceSucursales,
     HealthResponse,
+    PermisosDetalle,
+    PermisosEfectivosResponse,
     TokenClaimsResponse,
     TokenRequest,
     TokenResponse,
@@ -8,6 +17,12 @@ from schemas.auth import (
 from schemas.errors import ErrorBody, ErrorDetail, ErrorResponse
 
 __all__ = [
+    "ROL_ADMINISTRADOR",
+    "ROL_ADMIN_SUCURSAL",
+    "ROL_GESTOR_VENTAS",
+    "ROL_ASESOR_COMERCIAL",
+    "ROL_GESTOR_COMPRAS",
+    "ROL_USUARIO",
     "ErrorDetail",
     "ErrorBody",
     "ErrorResponse",
@@ -15,5 +30,8 @@ __all__ = [
     "UsuarioTokenInfo",
     "TokenResponse",
     "TokenClaimsResponse",
+    "AlcanceSucursales",
+    "PermisosDetalle",
+    "PermisosEfectivosResponse",
     "HealthResponse",
 ]

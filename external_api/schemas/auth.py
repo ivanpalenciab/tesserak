@@ -3,6 +3,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+ROL_ADMINISTRADOR = "ADMINISTRADOR"
+ROL_ADMIN_SUCURSAL = "ADMINISTRADOR_SUCURSAL"
+ROL_GESTOR_VENTAS = "GESTOR_VENTAS"
+ROL_ASESOR_COMERCIAL = "ASESOR_COMERCIAL"
+ROL_GESTOR_COMPRAS = "GESTOR_COMPRAS"
+ROL_USUARIO = "USUARIO"
+
 
 class TokenRequest(BaseModel):
     """Credenciales requeridas para solicitar un Access Token JWT en la API Externa."""
@@ -161,6 +168,12 @@ class TokenClaimsResponse(BaseModel):
                     "sucursal_id": 12,
                     "sucursal_ids": [12, 15],
                     "roles": ["ADMINISTRADOR"],
+                    "es_administrador": True,
+                    "es_admin_sucursal": False,
+                    "es_gestor_ventas": False,
+                    "es_asesor_comercial": False,
+                    "es_gestor_compras": False,
+                    "modulos_activos": ["CRM", "VENTAS", "INVENTARIO", "LEALTAD"],
                     "nombre_usuario": "admin.acme",
                     "email": "laura.gomez@acme.com",
                     "scope": "external_api",
@@ -187,12 +200,227 @@ class TokenClaimsResponse(BaseModel):
         description="Roles de sistema contenidos en el token.",
         examples=[["ADMINISTRADOR"]],
     )
+    es_administrador: bool = Field(
+        default=False,
+        description="Indica si el usuario posee el rol de sistema `ADMINISTRADOR`.",
+    )
+    es_admin_sucursal: bool = Field(
+        default=False,
+        description="Indica si el usuario posee el rol de sistema `ADMINISTRADOR_SUCURSAL`.",
+    )
+    es_gestor_ventas: bool = Field(
+        default=False,
+        description="Indica si el usuario posee el rol de sistema `GESTOR_VENTAS`.",
+    )
+    es_asesor_comercial: bool = Field(
+        default=False,
+        description="Indica si el usuario posee el rol de sistema `ASESOR_COMERCIAL`.",
+    )
+    es_gestor_compras: bool = Field(
+        default=False,
+        description="Indica si el usuario posee el rol de sistema `GESTOR_COMPRAS`.",
+    )
+    modulos_activos: list[str] = Field(
+        default_factory=list,
+        description="Códigos de módulos contratados y activos para la empresa al emitir el token.",
+        examples=[["CRM", "VENTAS"]],
+    )
     nombre_usuario: str = Field(..., description="Nombre de usuario.", examples=["admin.acme"])
     email: str = Field(..., description="Correo electrónico del usuario.", examples=["laura.gomez@acme.com"])
     scope: str = Field(..., description="Ámbito del token.", examples=["external_api"])
     issuer: str = Field(..., description="Emisor del token (`iss`).", examples=["tesserak-external-api"])
     issued_at: datetime = Field(..., description="Fecha y hora de emisión del token (UTC).")
     expires_at: datetime = Field(..., description="Fecha y hora de expiración del token (UTC).")
+
+    # ------------------------------------------------------------------
+    # Reglas de autorización (paridad con backend/internal/auth/jwt.go)
+    # ------------------------------------------------------------------
+
+    def has_role(self, codigo: str) -> bool:
+        """Indica si el token contiene el código de rol indicado (sin distinguir mayúsculas)."""
+        target = codigo.strip().upper()
+        return any(r.strip().upper() == target for r in self.roles)
+
+    @property
+    def is_admin(self) -> bool:
+        """Indica si el usuario posee el rol de sistema ADMINISTRADOR."""
+        return self.es_administrador or self.has_role(ROL_ADMINISTRADOR)
+
+    @property
+    def is_admin_sucursal(self) -> bool:
+        """Indica si el usuario posee el rol ADMINISTRADOR_SUCURSAL."""
+        return self.es_admin_sucursal or self.has_role(ROL_ADMIN_SUCURSAL)
+
+    @property
+    def is_gestor_ventas(self) -> bool:
+        """Indica si el usuario posee el rol GESTOR_VENTAS."""
+        return self.es_gestor_ventas or self.has_role(ROL_GESTOR_VENTAS)
+
+    @property
+    def is_asesor_comercial(self) -> bool:
+        """Indica si el usuario posee el rol ASESOR_COMERCIAL."""
+        return self.es_asesor_comercial or self.has_role(ROL_ASESOR_COMERCIAL)
+
+    @property
+    def is_gestor_compras(self) -> bool:
+        """Indica si el usuario posee el rol GESTOR_COMPRAS."""
+        return self.es_gestor_compras or self.has_role(ROL_GESTOR_COMPRAS)
+
+    @property
+    def can_manage_users(self) -> bool:
+        """Indica si puede administrar usuarios (ADMINISTRADOR o ADMINISTRADOR_SUCURSAL)."""
+        return self.is_admin or self.is_admin_sucursal
+
+    @property
+    def has_full_operational_access(self) -> bool:
+        """Acceso operativo completo (ADMINISTRADOR, ADMINISTRADOR_SUCURSAL, USUARIO o sin roles restringidos)."""
+        if self.is_admin or self.is_admin_sucursal or self.has_role(ROL_USUARIO):
+            return True
+        return not (self.is_gestor_ventas or self.is_asesor_comercial or self.is_gestor_compras)
+
+    @property
+    def can_access_compras(self) -> bool:
+        """Puede consultar, crear y modificar compras (unión aditiva)."""
+        return self.has_full_operational_access or self.is_gestor_compras
+
+    @property
+    def can_delete_compras(self) -> bool:
+        """Puede eliminar compras."""
+        return self.has_full_operational_access
+
+    @property
+    def can_access_crm(self) -> bool:
+        """Puede operar el módulo CRM (unión aditiva)."""
+        return self.has_full_operational_access or self.is_asesor_comercial
+
+    @property
+    def can_access_ventas(self) -> bool:
+        """Puede consultar, crear y modificar ventas (unión aditiva)."""
+        return self.has_full_operational_access or self.is_gestor_ventas
+
+    @property
+    def can_delete_ventas(self) -> bool:
+        """Puede eliminar ventas."""
+        return self.has_full_operational_access
+
+    @property
+    def can_manage_terceros_full(self) -> bool:
+        """Puede gestionar todos los roles de terceros y eliminar terceros."""
+        return self.has_full_operational_access
+
+    @property
+    def can_manage_terceros_cliente(self) -> bool:
+        """Puede crear/modificar terceros (al menos con el rol CLIENTE)."""
+        return self.has_full_operational_access or self.is_gestor_ventas
+
+    @property
+    def is_only_terceros_cliente(self) -> bool:
+        """Indica si en Terceros está limitado al rol CLIENTE."""
+        return not self.can_manage_terceros_full and self.can_manage_terceros_cliente
+
+    @property
+    def can_manage_operacion(self) -> bool:
+        """Puede escribir en Compras, Inventario, Productos, Precios y operación de Lealtad."""
+        return self.has_full_operational_access
+
+    @property
+    def is_only_gestor_ventas(self) -> bool:
+        """Restringido al rol GESTOR_VENTAS sin acceso operativo completo."""
+        return self.is_gestor_ventas and not self.has_full_operational_access
+
+    @property
+    def is_only_asesor_comercial(self) -> bool:
+        """Restringido al rol ASESOR_COMERCIAL sin privilegios de administración."""
+        return self.is_asesor_comercial and not self.can_manage_users
+
+    def has_sucursal(self, sucursal_id: int) -> bool:
+        """Indica si el usuario tiene acceso a la sucursal indicada."""
+        if sucursal_id <= 0:
+            return False
+        if self.is_admin:
+            return True
+        if sucursal_id in self.sucursal_ids:
+            return True
+        return self.sucursal_id is not None and self.sucursal_id > 0 and self.sucursal_id == sucursal_id
+
+    def allowed_sucursal_ids(self) -> list[int] | None:
+        """IDs de sucursales accesibles.
+
+        - `None` para ADMINISTRADOR (acceso a todas las sucursales de su empresa).
+        - Lista de IDs asignados para usuarios no administradores.
+        - `[-1]` (fail-closed) si un usuario no administrador no tiene sucursales asignadas.
+        """
+        if self.is_admin:
+            return None
+        if self.sucursal_ids:
+            return list(self.sucursal_ids)
+        if self.sucursal_id is not None and self.sucursal_id > 0:
+            return [self.sucursal_id]
+        return [-1]
+
+
+class AlcanceSucursales(BaseModel):
+    """Alcance territorial (sucursales) autorizado para el token actual."""
+
+    acceso_todas_sucursales: bool = Field(
+        ...,
+        description="Si es `true` (`ADMINISTRADOR`), el usuario puede operar sobre todas las sucursales activas de su empresa.",
+    )
+    sucursal_principal_id: int | None = Field(
+        default=None,
+        description="Sucursal principal o predeterminada del usuario.",
+    )
+    sucursal_ids_autorizadas: list[int] = Field(
+        default_factory=list,
+        description="IDs de sucursales activas autorizadas para el usuario.",
+    )
+
+
+class PermisosDetalle(BaseModel):
+    """Matriz de capacidades efectivas calculadas a partir de los roles del usuario."""
+
+    es_administrador: bool
+    es_admin_sucursal: bool
+    es_gestor_ventas: bool
+    es_asesor_comercial: bool
+    es_gestor_compras: bool
+    puede_gestionar_usuarios: bool
+    acceso_operativo_completo: bool
+    puede_acceder_crm: bool
+    puede_acceder_ventas: bool
+    puede_eliminar_ventas: bool
+    puede_acceder_compras: bool
+    puede_eliminar_compras: bool
+    puede_gestionar_terceros_completo: bool
+    puede_gestionar_terceros_cliente: bool
+    solo_terceros_cliente: bool
+    puede_gestionar_operacion: bool
+    puede_administrar_consecutivos: bool
+    puede_administrar_lealtad: bool
+    puede_administrar_sucursales: bool
+
+
+class PermisosEfectivosResponse(BaseModel):
+    """Resumen completo de la autorización efectiva del usuario autenticado."""
+
+    usuario_id: int = Field(..., description="ID del usuario autenticado.", examples=[42])
+    empresa_id: int = Field(..., description="ID de la empresa (tenant).", examples=[7])
+    roles: list[str] = Field(
+        default_factory=list,
+        description="Códigos de roles de sistema activos del usuario.",
+        examples=[["ADMINISTRADOR"]],
+    )
+    modulos_activos: list[str] = Field(
+        default_factory=list,
+        description="Módulos contratados y activos en tiempo real para la empresa.",
+        examples=[["CRM", "VENTAS", "INVENTARIO", "LEALTAD"]],
+    )
+    sucursales: AlcanceSucursales = Field(
+        ..., description="Alcance de sucursales autorizado para el usuario."
+    )
+    permisos: PermisosDetalle = Field(
+        ..., description="Capacidades efectivas evaluadas con las reglas de negocio de Tesserak."
+    )
 
 
 class HealthResponse(BaseModel):

@@ -5,7 +5,15 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from config.settings import get_settings
-from routes import auth_router, health_router
+from routes import (
+    auth_router,
+    health_router,
+    inventario_router,
+    precios_router,
+    productos_router,
+    terceros_router,
+    ventas_router,
+)
 from schemas.errors import ErrorBody, ErrorDetail, ErrorResponse
 from services.exceptions import APIError
 
@@ -33,11 +41,17 @@ para emitir un **Access Token JWT (`Bearer`)**:
 
 ---
 
-## Aislamiento Multi-Empresa (Multi-Tenant)
+## Aislamiento Multi-Empresa (Multi-Tenant) y Autorización
 
 El `empresa_id`, las `sucursal_ids` autorizadas y los `roles` se resuelven desde la base de datos
-al emitir el token y quedan firmados dentro del JWT. Los endpoints protegidos siempre operan
-acotados al alcance del usuario autenticado.
+al emitir el token y quedan firmados dentro del JWT. Además, en cada petición protegida se verifica
+en tiempo real que la empresa y el usuario continúen activos.
+
+La autorización sigue exactamente las reglas de la API interna de Tesserak:
+- **Unión aditiva de roles:** `ADMINISTRADOR`, `ADMINISTRADOR_SUCURSAL`, `GESTOR_VENTAS`, `ASESOR_COMERCIAL`, `GESTOR_COMPRAS` y `USUARIO`.
+- **Alcance por sucursal (*fail-closed*):** `ADMINISTRADOR` opera sobre todas las sucursales activas de su empresa; los demás roles quedan restringidos a sus sucursales asignadas.
+- **Módulos contratados:** las rutas de negocio pueden validar en tiempo real los módulos activos en `modulo_empresa`.
+- **Introspección:** consulta `GET /api/v1/auth/permissions` para conocer la matriz de permisos efectivos del token actual.
 
 ---
 
@@ -62,6 +76,48 @@ TAGS_METADATA = [
         "description": (
             "Emisión y verificación de **Access Tokens JWT** mediante `usuario` y `key` (UUID v4). "
             "Todos los endpoints de negocio externos utilizan el token Bearer generado aquí."
+        ),
+    },
+    {
+        "name": "Ventas",
+        "description": (
+            "API canónica de ventas para integraciones propias (búsqueda por ID o SKU, "
+            "resolución automática de clientes, idempotencia y descuento transaccional de inventario)."
+        ),
+    },
+    {
+        "name": "Integraciones E-Commerce",
+        "description": (
+            "Adaptadores nativos listos para recibir órdenes y webhooks de **Shopify** y **WooCommerce** "
+            "sin necesidad de transformación intermedia."
+        ),
+    },
+    {
+        "name": "Productos",
+        "description": (
+            "Catálogo de productos y servicios por empresa, búsqueda por SKU, catálogos auxiliares "
+            "y sincronización incremental (`updated_since`)."
+        ),
+    },
+    {
+        "name": "Inventario",
+        "description": (
+            "Consulta de stock por ubicación y por SKU, gestión de bodegas y registro transaccional "
+            "de movimientos (`ENTRADA`, `SALIDA`, `TRASLADO`)."
+        ),
+    },
+    {
+        "name": "Listas de Precios",
+        "description": (
+            "Gestión de listas de precios y consulta de precios vigentes por SKU con escalas de volumen "
+            "e impuesto incluido para sincronización con tiendas online y aplicaciones externas."
+        ),
+    },
+    {
+        "name": "Terceros",
+        "description": (
+            "Gestión de clientes, proveedores y demás terceros por empresa, búsqueda por identificación/email, "
+            "sincronización incremental y control de roles (`CLIENTE` vs gestión completa)."
         ),
     },
     {
@@ -170,6 +226,11 @@ def create_app() -> FastAPI:
 
     application.include_router(health_router)
     application.include_router(auth_router)
+    application.include_router(ventas_router)
+    application.include_router(productos_router)
+    application.include_router(inventario_router)
+    application.include_router(precios_router)
+    application.include_router(terceros_router)
 
     return application
 

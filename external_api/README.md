@@ -5,8 +5,19 @@ API REST construida con **FastAPI** para habilitar conexiones externas seguras d
 ## Características actuales
 
 - **Autenticación por `usuario` + `key` (UUID v4)** contra la tabla `usuarios` de PostgreSQL (`POST /api/v1/auth/token`).
-- **Emisión de Access Token JWT (`HS256`)** con contexto multi-empresa (`empresa_id`), sucursales autorizadas (`sucursal_ids`), roles (`roles`) y vigencia configurable.
-- **Verificación de token** (`GET /api/v1/auth/me`) protegida con `HTTPBearer`.
+- **Emisión de Access Token JWT (`HS256`)** con contexto multi-empresa (`empresa_id`), sucursales autorizadas (`sucursal_ids`), roles (`roles`), banderas de rol, módulos activos (`modulos_activos`) y vigencia configurable.
+- **Autorización alineada con la API interna** (`services/authorization.py`):
+  - Validación en tiempo real de empresa y usuario activos en cada petición (`get_current_user`).
+  - Modelo aditivo de roles (`ADMINISTRADOR`, `ADMINISTRADOR_SUCURSAL`, `GESTOR_VENTAS`, `ASESOR_COMERCIAL`, `GESTOR_COMPRAS`, `USUARIO`) y dependencias reutilizables (`require_admin`, `require_admin_or_branch_admin`, `require_permission`, `require_crm_access`, `require_ventas_access`, `require_compras_access`, `require_operacion_write`, `require_module`, etc.).
+  - Aislamiento estricto multi-empresa y por sucursales con política *fail-closed* (`assert_empresa_access`, `assert_sucursal_access`, `resolve_target_sucursal`).
+- **Verificación de token** (`GET /api/v1/auth/me`) e **introspección de permisos efectivos** (`GET /api/v1/auth/permissions`) protegidas con `HTTPBearer`.
+- **Módulo de Ventas para integraciones propias y e-commerce**:
+  - API canónica (`POST/GET/PATCH/DELETE /api/v1/ventas`) con soporte para `articulo_id` o SKU (`articulo_codigo`), resolución/creación automática de clientes o *Consumidor Final*, moneda por ID o código ISO, idempotencia (`referencia_externa` / `Idempotency-Key`) y descuento transaccional de inventario (`SALIDA_VENTA`).
+  - Adaptadores nativos listos para **Shopify** (`POST /api/v1/ventas/integraciones/shopify`) y **WooCommerce** (`POST /api/v1/ventas/integraciones/woocommerce`).
+- **Módulo de Productos** (`/api/v1/productos`): catálogo CRUD con búsqueda directa por SKU (`GET /api/v1/productos/sku/{codigo}`), catálogos auxiliares (`GET /api/v1/productos/catalogos`), sincronización incremental (`updated_since`) y stock agregado opcional.
+- **Módulo de Inventario** (`/api/v1/inventario`): consulta de stock por ubicación o por SKU (`GET /api/v1/inventario/stock/sku/{codigo}`), gestión de bodegas y movimientos transaccionales (`ENTRADA`, `SALIDA`, `TRASLADO`) por ID o SKU.
+- **Módulo de Listas de Precios** (`/api/v1/listas-precios`): gestión de listas y detalles por ID o SKU, sincronización incremental (`updated_since`) y consulta de precios vigentes con escalas de volumen e IVA (`GET /api/v1/listas-precios/vigentes/sku/{codigo}`).
+- **Módulo de Terceros** (`/api/v1/terceros`): gestión de clientes, proveedores y roles de tercero, búsqueda directa por identificación (`GET /api/v1/terceros/identificacion/{numero}`), filtros por `rol_codigo`/`email`/`updated_since` y restricción `solo_rol_cliente` para `GESTOR_VENTAS`.
 - **Healthcheck** (`GET /health`) con validación de conectividad a PostgreSQL.
 - **Documentación OpenAPI automática**:
   - Swagger UI: `http://localhost:8000/docs`
