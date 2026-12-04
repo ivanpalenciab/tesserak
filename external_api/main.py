@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from config.settings import get_settings
 from routes import (
+    auditoria_router,
     auth_router,
     health_router,
     inventario_router,
@@ -15,6 +16,7 @@ from routes import (
     ventas_router,
 )
 from schemas.errors import ErrorBody, ErrorDetail, ErrorResponse
+from services.auditoria_service import install_audit_middleware
 from services.exceptions import APIError
 
 API_DESCRIPTION = """
@@ -118,6 +120,13 @@ TAGS_METADATA = [
         "description": (
             "Gestión de clientes, proveedores y demás terceros por empresa, búsqueda por identificación/email, "
             "sincronización incremental y control de roles (`CLIENTE` vs gestión completa)."
+        ),
+    },
+    {
+        "name": "Auditoría",
+        "description": (
+            "Consulta unificada de la tabla inmutable `auditoria_eventos` (exclusivo `ADMINISTRADOR`) "
+            "para diferenciar cambios de `PLATAFORMA_WEB` vs. `API_EXTERNA`, `WEBHOOK_SHOPIFY` y `WEBHOOK_WOOCOMMERCE`."
         ),
     },
     {
@@ -231,6 +240,9 @@ def create_app() -> FastAPI:
     application.include_router(inventario_router)
     application.include_router(precios_router)
     application.include_router(terceros_router)
+    application.include_router(auditoria_router)
+
+    install_audit_middleware(application)
 
     return application
 

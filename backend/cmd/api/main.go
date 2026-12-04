@@ -14,6 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"tesserak/backend/internal/auditoria"
 	"tesserak/backend/internal/auth"
 	"tesserak/backend/internal/backoffice"
 	"tesserak/backend/internal/compras"
@@ -70,8 +71,10 @@ func main() {
 	})
 
 	api := r.Group("/api/v1")
+	api.Use(auditoria.Middleware(db))
 	auth.ConfigureDB(db)
 	auth.NewHandler(auth.NewService(db, cfg.JWTSecret)).RegisterRoutes(api)
+	auditoria.NewHandler(db, auth.RequireAuth(cfg.JWTSecret)).RegisterRoutes(api)
 	empresas.NewHandler(empresas.NewService(empresas.NewRepository(db))).
 		WithAuth(cfg.JWTSecret).
 		RegisterRoutes(api)

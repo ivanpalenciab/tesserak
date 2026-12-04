@@ -27,6 +27,7 @@ Este documento describe cómo está diseñada y construida la base de datos de *
 | **Feature Flags por tenant (Suscripción modular)** | `modulos` ↔ `modulo_empresa` | Permite activar o desactivar módulos funcionales por empresa. |
 | **Pipeline / Máquina de estados configurable** | `crm_estado_lead` + `crm_leads` + `crm_motivo_descarte` | Cada empresa define sus propias etapas de venta, orden y estados finales, con seguimiento vía `crm_lead_actividades`. |
 | **Auditoría temporal** | Tablas transaccionales y maestras | Uso estándar de `created_at`, `updated_at` (y `deleted_at` donde aplica) en `TIMESTAMPTZ` (UTC). |
+| **Auditoría unificada híbrida (*Append-Only*)** | `auditoria_eventos` (`000034`) | Registra de forma inmutable mutaciones y rechazos de seguridad diferenciando `origen` (`PLATAFORMA_WEB` vs. `API_EXTERNA`, `WEBHOOK_SHOPIFY`, `WEBHOOK_WOOCOMMERCE`, `SISTEMA`), con sanitización OWASP y `X-Request-ID`. |
 
 ---
 
@@ -373,3 +374,19 @@ Arquitectura híbrida que soporta simultáneamente programas **locales** (`LOCAL
   - `lealtad_redenciones`: documento 1:1 con `transaccion_id` único que registra `puntos_redimidos`, `monto_descontado = puntos_redimidos × valor_punto_redencion`, `moneda_id`, `venta_id` (opcional) y `estado` (`APLICADA`/`ANULADA`).
   - **Integración atómica con `ven_ventas` (`000031`):** agrega `puntos_redimidos` y `descuento_lealtad` a `ven_ventas`. Al crear una venta (`REGISTRADA`/`PAGADA`) ejecuta opcionalmente `RedimirPorVentaTx` (con bloqueo `FOR UPDATE` y tope contra saldo y total) y luego `AcumularPorVentaTx` sobre el total neto pagado. Al anular (`ANULADA`) o eliminar la venta ejecuta `RevertirPorVentaTx` de forma idempotente.
   - **Conciliación y vencimientos:** el administrador del plan puede consultar el balance por empresa aliada (emitidos vs. redimidos) y procesar lotes vencidos (`VENCIMIENTO`) de forma idempotente usando `vencimiento_procesado`.
+
+---
+
+### Auditoría Unificada de Eventos (`000034_init_auditoria_eventos`)
+
+Tabla inmutable (*append-only*) diseñada bajo el **enfoque híbrido unificado** para diferenciar cambios originados desde la plataforma interna (Go) frente a los provenientes de integraciones externas (FastAPI, Shopify, WooCommerce):
+
+- **`auditoria_eventos`**:
+  - **Identidad y multi-tenancy:** `empresa_id` (FK a `empresas`, nullable para intentos `401` sin tenant identificado), `sucursal_id`, `usuario_id` (FK a `usuarios`).
+  - **Diferenciación de origen:** `origen` con `CHECK` estricto (`PLATAFORMA_WEB`, `API_EXTERNA`, `WEBHOOK_SHOPIFY`, `WEBHOOK_WOOCOMMERCE`, `SISTEMA`) y `canal_detalle` (`WEB_APP`, `SHOPIFY`, `WOOCOMMERCE`, `POS_PROPIO`, etc.).
+  - **Contexto de negocio e integración:** `accion` (`CREATE`, `UPDATE`, `DELETE`, `AUTH`, `REQUEST_ERROR`), `entidad_tipo`, `entidad_id`, `referencia_externa`, `idempotency_key`, `request_id` (correlacionado con la cabecera HTTP `X-Request-ID`).
+  - **Contexto HTTP y diagnóstico:** `metodo_http`, `ruta`, `status_code`, `exitoso`, `error_code`, `duracion_ms`, `ip_origen`, `user_agent` y `detalle_json` (`JSONB` sanitizado bajo OWASP: enmascara `password`, `key`, `token`, `secret`, `authorization` como `[REDACTED]`).
+  - **Índices optimizados:** `(empresa_id, created_at DESC, id DESC)`, `(empresa_id, origen, created_at DESC)`, índice parcial `(empresa_id, entidad_tipo, entidad_id) WHERE entidad_id IS NOT NULL` y `(request_id)`.
+  - **Persistencia independiente ante rollbacks:** en la API externa el middleware escribe en una sesión aislada para conservar evidencia de errores `401`, `403`, `409` (`stock_insuficiente`) y `422`.
+  - **Consulta:** expuesta en `GET /api/v1/auditoria` (tanto en la API interna como en la API externa), restringida exclusivamente al rol de sistema `ADMINISTRADOR`, con filtros por `origen`, `entidad_tipo`, `entidad_id`, `accion`, `exitoso`, `request_id`, `referencia_externa` y rango de fechas.
+  - **Separación de responsabilidades:** el Control Plane (Backoffice) conserva su tabla independiente `plataforma_auditoria` (`000032`) exclusiva para `plataforma_usuarios`.

@@ -18,6 +18,7 @@ API REST construida con **FastAPI** para habilitar conexiones externas seguras d
 - **Módulo de Inventario** (`/api/v1/inventario`): consulta de stock por ubicación o por SKU (`GET /api/v1/inventario/stock/sku/{codigo}`), gestión de bodegas y movimientos transaccionales (`ENTRADA`, `SALIDA`, `TRASLADO`) por ID o SKU.
 - **Módulo de Listas de Precios** (`/api/v1/listas-precios`): gestión de listas y detalles por ID o SKU, sincronización incremental (`updated_since`) y consulta de precios vigentes con escalas de volumen e IVA (`GET /api/v1/listas-precios/vigentes/sku/{codigo}`).
 - **Módulo de Terceros** (`/api/v1/terceros`): gestión de clientes, proveedores y roles de tercero, búsqueda directa por identificación (`GET /api/v1/terceros/identificacion/{numero}`), filtros por `rol_codigo`/`email`/`updated_since` y restricción `solo_rol_cliente` para `GESTOR_VENTAS`.
+- **Auditoría Unificada Híbrida** (`/api/v1/auditoria`): middleware automático que registra en `auditoria_eventos` (`000034`) toda mutación (`POST/PATCH/PUT/DELETE`) y rechazo `401/403` con `X-Request-ID`, sanitización OWASP (`[REDACTED]`), latencia y `origen` (`API_EXTERNA`, `WEBHOOK_SHOPIFY`, `WEBHOOK_WOOCOMMERCE`) en la misma tabla que el backend interno (`PLATAFORMA_WEB`). Consulta exclusiva para `ADMINISTRADOR`.
 - **Healthcheck** (`GET /health`) con validación de conectividad a PostgreSQL.
 - **Documentación OpenAPI automática**:
   - Swagger UI: `http://localhost:8000/docs`
