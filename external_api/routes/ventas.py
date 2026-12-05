@@ -25,7 +25,7 @@ from services.ventas_service import (
 )
 
 router = APIRouter(
-    prefix="/api/v1/ventas",
+    prefix="/ventas",
 )
 
 

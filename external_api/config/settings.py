@@ -43,6 +43,13 @@ class Settings(BaseSettings):
     # CORS
     cors_origins: str = Field(default="*", alias="CORS_ORIGINS")
 
+    # Rate limiting y protección HTTP
+    rate_limit_enabled: bool = Field(default=True, alias="RATE_LIMIT_ENABLED")
+    rate_limit_auth_per_minute: int = Field(default=15, ge=1, le=1000, alias="RATE_LIMIT_AUTH_PER_MINUTE")
+    rate_limit_api_per_minute: int = Field(default=120, ge=1, le=10000, alias="RATE_LIMIT_API_PER_MINUTE")
+    rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600, alias="RATE_LIMIT_WINDOW_SECONDS")
+    max_request_body_bytes: int = Field(default=1_048_576, ge=1024, le=10_485_760, alias="MAX_REQUEST_BODY_BYTES")
+
     @property
     def sqlalchemy_database_uri(self) -> str:
         """Construye la URI SQLAlchemy para PostgreSQL usando psycopg v3."""

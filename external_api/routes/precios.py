@@ -31,7 +31,7 @@ from services.precios_service import (
 )
 
 router = APIRouter(
-    prefix="/api/v1/listas-precios",
+    prefix="/listas-precios",
     tags=["Listas de Precios"],
 )
 

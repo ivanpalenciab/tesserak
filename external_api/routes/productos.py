@@ -23,7 +23,7 @@ from services.productos_service import (
 )
 
 router = APIRouter(
-    prefix="/api/v1/productos",
+    prefix="/productos",
     tags=["Productos"],
 )
 

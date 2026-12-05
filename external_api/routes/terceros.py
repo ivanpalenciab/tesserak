@@ -33,7 +33,7 @@ from services.terceros_service import (
 )
 
 router = APIRouter(
-    prefix="/api/v1/terceros",
+    prefix="/terceros",
     tags=["Terceros"],
 )
 

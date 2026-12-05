@@ -14,7 +14,7 @@ from services.auth_service import authenticate_with_key
 from services.authorization import build_effective_permissions, get_current_user
 
 router = APIRouter(
-    prefix="/api/v1/auth",
+    prefix="/auth",
     tags=["Autenticación"],
 )
 

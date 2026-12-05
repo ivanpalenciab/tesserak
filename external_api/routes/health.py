@@ -8,6 +8,11 @@ from sqlalchemy.orm import Session
 from config.db import check_database_connection, get_db
 from config.settings import Settings, get_settings
 from schemas.auth import HealthResponse
+from services.versioning import (
+    CURRENT_API_VERSION,
+    DEPRECATED_VERSIONS,
+    SUPPORTED_API_VERSIONS,
+)
 
 router = APIRouter(tags=["Sistema"])
 
@@ -58,3 +63,23 @@ def health_check(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content=payload.model_dump(mode="json"),
         )
+
+
+@router.get(
+    "/api/versions",
+    status_code=status.HTTP_200_OK,
+    summary="Versiones soportadas de la API Externa",
+    description=(
+        "Devuelve la versión actual, las versiones activas soportadas y el estado de deprecación "
+        "(RFC 8594) para que los integradores puedan planificar migraciones entre versiones mayores."
+    ),
+)
+def list_api_versions(settings: Settings = Depends(get_settings)) -> dict:
+    return {
+        "service": settings.app_name,
+        "current_version": CURRENT_API_VERSION,
+        "supported_versions": list(SUPPORTED_API_VERSIONS),
+        "deprecated_versions": DEPRECATED_VERSIONS,
+        "base_paths": {v: f"/api/{v}" for v in SUPPORTED_API_VERSIONS},
+        "docs_url": "/docs",
+    }

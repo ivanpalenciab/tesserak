@@ -8,7 +8,7 @@ from services.auditoria_service import list_auditoria_eventos
 from services.authorization import require_admin
 
 router = APIRouter(
-    prefix="/api/v1/auditoria",
+    prefix="/auditoria",
     tags=["Auditoría"],
 )
 

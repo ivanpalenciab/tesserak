@@ -19,6 +19,13 @@ API REST construida con **FastAPI** para habilitar conexiones externas seguras d
 - **Módulo de Listas de Precios** (`/api/v1/listas-precios`): gestión de listas y detalles por ID o SKU, sincronización incremental (`updated_since`) y consulta de precios vigentes con escalas de volumen e IVA (`GET /api/v1/listas-precios/vigentes/sku/{codigo}`).
 - **Módulo de Terceros** (`/api/v1/terceros`): gestión de clientes, proveedores y roles de tercero, búsqueda directa por identificación (`GET /api/v1/terceros/identificacion/{numero}`), filtros por `rol_codigo`/`email`/`updated_since` y restricción `solo_rol_cliente` para `GESTOR_VENTAS`.
 - **Auditoría Unificada Híbrida** (`/api/v1/auditoria`): middleware automático que registra en `auditoria_eventos` (`000034`) toda mutación (`POST/PATCH/PUT/DELETE`) y rechazo `401/403` con `X-Request-ID`, sanitización OWASP (`[REDACTED]`), latencia y `origen` (`API_EXTERNA`, `WEBHOOK_SHOPIFY`, `WEBHOOK_WOOCOMMERCE`) en la misma tabla que el backend interno (`PLATAFORMA_WEB`). Consulta exclusiva para `ADMINISTRADOR`.
+- **Seguridad perimetral y Rate Limiting** (`services/security_middleware.py`):
+  - Límite por ventana deslizante configurable vía `.env` (`RATE_LIMIT_AUTH_PER_MINUTE=15` por IP en `/api/v1/auth/token` y `RATE_LIMIT_API_PER_MINUTE=120` por `empresa_id` en `/api/v1/*`) con cabeceras `X-RateLimit-*`, `Retry-After` y respuesta `429`.
+  - Límite de tamaño de payload (`MAX_REQUEST_BODY_BYTES`, respuesta `413`).
+  - Cabeceras de seguridad OWASP (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: no-store` en `/api/v1/auth/*` y `Strict-Transport-Security` en producción).
+- **Versionado preparado para multi-versión (`/api/v<n>/...`)**:
+  - `routes/v1/__init__.py` agrupa `v1_router` (`/api/v1`) dejando el contrato `v1` aislado para poder montar `routes/v2/` (`/api/v2`) sin romper integraciones existentes.
+  - Los middlewares de seguridad, rate limiting y auditoría detectan dinámicamente cualquier `/api/v<n>/`, emiten la cabecera `X-API-Version` (con soporte RFC 8594 `Deprecation`/`Sunset`), registran `api_version` en `auditoria_eventos` y exponen `GET /api/versions`.
 - **Healthcheck** (`GET /health`) con validación de conectividad a PostgreSQL.
 - **Documentación OpenAPI automática**:
   - Swagger UI: `http://localhost:8000/docs`

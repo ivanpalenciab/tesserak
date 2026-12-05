@@ -27,6 +27,7 @@ from schemas.auditoria import AuditoriaEventoResponse, ListaAuditoriaResponse
 from schemas.auth import TokenClaimsResponse
 from services.security import verify_access_token
 from services.ventas_service import _parse_timestamp
+from services.versioning import extract_api_version, strip_api_version_prefix
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +77,8 @@ def _infer_origen(path: str, req_json: Any) -> tuple[str, str | None]:
 
 
 def _infer_accion(method: str, path: str, status_code: int) -> str:
-    if path.startswith("/api/v1/auth"):
+    rel_path = strip_api_version_prefix(path)
+    if rel_path.startswith("/auth"):
         return "AUTH"
     if status_code in (401, 403):
         return "REQUEST_ERROR"
@@ -89,7 +91,7 @@ def _infer_accion(method: str, path: str, status_code: int) -> str:
 
 
 def _infer_entidad_tipo(path: str) -> str:
-    trimmed = path.removeprefix("/api/v1/").strip("/")
+    trimmed = strip_api_version_prefix(path).strip("/")
     parts = [p for p in trimmed.split("/") if p]
     if not parts:
         return "sistema"
@@ -132,8 +134,9 @@ def install_audit_middleware(app: FastAPI) -> None:
         request_id = (request.headers.get("X-Request-ID") or "").strip()[:64] or str(uuid4())
         path = request.url.path
         method = request.method.upper()
+        api_version = extract_api_version(path)
 
-        if not path.startswith("/api/v1/") or method == "OPTIONS":
+        if api_version is None or method == "OPTIONS":
             response = await call_next(request)
             response.headers["X-Request-ID"] = request_id
             return response
@@ -210,7 +213,7 @@ def install_audit_middleware(app: FastAPI) -> None:
             if isinstance(code_val, str) and code_val.strip():
                 error_code = code_val.strip()[:80]
 
-        detalle: dict[str, Any] = {}
+        detalle: dict[str, Any] = {"api_version": api_version}
         if req_json is not None:
             detalle["request"] = sanitize_payload(req_json)
         resp_meta: dict[str, Any] = {}

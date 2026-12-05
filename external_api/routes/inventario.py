@@ -29,7 +29,7 @@ from services.inventario_service import (
 )
 
 router = APIRouter(
-    prefix="/api/v1/inventario",
+    prefix="/inventario",
     tags=["Inventario"],
 )
 

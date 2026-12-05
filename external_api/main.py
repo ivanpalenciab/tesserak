@@ -5,19 +5,11 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from config.settings import get_settings
-from routes import (
-    auditoria_router,
-    auth_router,
-    health_router,
-    inventario_router,
-    precios_router,
-    productos_router,
-    terceros_router,
-    ventas_router,
-)
+from routes import health_router, v1_router
 from schemas.errors import ErrorBody, ErrorDetail, ErrorResponse
 from services.auditoria_service import install_audit_middleware
 from services.exceptions import APIError
+from services.security_middleware import install_security_middleware
 
 API_DESCRIPTION = """
 API REST externa de **Tesserak** diseñada para integraciones seguras con sistemas de clientes
@@ -234,15 +226,10 @@ def create_app() -> FastAPI:
         )
 
     application.include_router(health_router)
-    application.include_router(auth_router)
-    application.include_router(ventas_router)
-    application.include_router(productos_router)
-    application.include_router(inventario_router)
-    application.include_router(precios_router)
-    application.include_router(terceros_router)
-    application.include_router(auditoria_router)
+    application.include_router(v1_router)
 
     install_audit_middleware(application)
+    install_security_middleware(application)
 
     return application
 
