@@ -45,6 +45,13 @@ type MonedaRef struct {
 
 func (MonedaRef) TableName() string { return "monedas" }
 
+type MetodoPagoRef struct {
+	ID     int32  `gorm:"column:id;primaryKey"`
+	Nombre string `gorm:"column:nombre"`
+}
+
+func (MetodoPagoRef) TableName() string { return "metodos_pago" }
+
 type UsuarioRef struct {
 	ID        int64  `gorm:"column:id;primaryKey"`
 	Nombres   string `gorm:"column:nombres"`
@@ -69,6 +76,7 @@ type Venta struct {
 	ClienteID        int64          `gorm:"column:cliente_id;not null"`
 	Consecutivo      string         `gorm:"column:consecutivo;not null"`
 	MonedaID         *int32         `gorm:"column:moneda_id"`
+	MetodoPagoID     *int32         `gorm:"column:metodo_pago_id"`
 	Estado           string         `gorm:"column:estado;not null"`
 	FechaVenta       time.Time      `gorm:"column:fecha_venta;not null"`
 	FechaVencimiento *time.Time     `gorm:"column:fecha_vencimiento"`
@@ -85,9 +93,10 @@ type Venta struct {
 
 	Sucursal  *SucursalRef   `gorm:"foreignKey:SucursalID;references:ID"`
 	Ubicacion *UbicacionRef  `gorm:"foreignKey:UbicacionID;references:ID"`
-	Cliente   *ClienteRef    `gorm:"foreignKey:ClienteID;references:ID"`
-	Moneda    *MonedaRef     `gorm:"foreignKey:MonedaID;references:ID"`
-	Usuario   *UsuarioRef    `gorm:"foreignKey:UsuarioID;references:ID"`
+	Cliente    *ClienteRef    `gorm:"foreignKey:ClienteID;references:ID"`
+	Moneda     *MonedaRef     `gorm:"foreignKey:MonedaID;references:ID"`
+	MetodoPago *MetodoPagoRef `gorm:"foreignKey:MetodoPagoID;references:ID"`
+	Usuario    *UsuarioRef    `gorm:"foreignKey:UsuarioID;references:ID"`
 	Detalles  []VentaDetalle `gorm:"foreignKey:VentaID;references:ID"`
 }
 

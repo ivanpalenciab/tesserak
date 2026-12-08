@@ -27,7 +27,7 @@ Este documento describe cómo está diseñada y construida la base de datos de *
 | **Feature Flags por tenant (Suscripción modular)** | `modulos` ↔ `modulo_empresa` | Permite activar o desactivar módulos funcionales por empresa. |
 | **Pipeline / Máquina de estados configurable** | `crm_estado_lead` + `crm_leads` + `crm_motivo_descarte` | Cada empresa define sus propias etapas de venta, orden y estados finales, con seguimiento vía `crm_lead_actividades`. |
 | **Auditoría temporal** | Tablas transaccionales y maestras | Uso estándar de `created_at`, `updated_at` (y `deleted_at` donde aplica) en `TIMESTAMPTZ` (UTC). |
-| **Auditoría unificada híbrida (*Append-Only*)** | `auditoria_eventos` (`000034`) | Registra de forma inmutable mutaciones y rechazos de seguridad diferenciando `origen` (`PLATAFORMA_WEB` vs. `API_EXTERNA`, `WEBHOOK_SHOPIFY`, `WEBHOOK_WOOCOMMERCE`, `SISTEMA`), con sanitización OWASP y `X-Request-ID`. |
+| **Auditoría unificada híbrida (*Append-Only*)** | `auditoria_eventos` (`000037`) | Registra de forma inmutable mutaciones y rechazos de seguridad diferenciando `origen` (`PLATAFORMA_WEB` vs. `API_EXTERNA`, `WEBHOOK_SHOPIFY`, `WEBHOOK_WOOCOMMERCE`, `SISTEMA`), con sanitización OWASP y `X-Request-ID`. |
 
 ---
 
@@ -377,7 +377,7 @@ Arquitectura híbrida que soporta simultáneamente programas **locales** (`LOCAL
 
 ---
 
-### Auditoría Unificada de Eventos (`000034_init_auditoria_eventos`)
+### Auditoría Unificada de Eventos (`000037_init_auditoria_eventos`)
 
 Tabla inmutable (*append-only*) diseñada bajo el **enfoque híbrido unificado** para diferenciar cambios originados desde la plataforma interna (Go) frente a los provenientes de integraciones externas (FastAPI, Shopify, WooCommerce):
 

@@ -125,8 +125,15 @@
               <tr>
                 <td>
                   <div class="cell-title">{{ op.titulo }}</div>
-                  @if (op.nombre_cliente) {
+                  @if (op.tercero_nombre) {
+                    <div class="cell-sub">Cliente ERP: {{ op.tercero_nombre }}</div>
+                  } @else if (op.nombre_cliente) {
                     <div class="cell-sub">{{ op.nombre_cliente }}</div>
+                  }
+                  @if (op.venta_consecutivo) {
+                    <div class="cell-sub" style="color: #15803d; font-weight: 600;">
+                      ✓ Venta {{ op.venta_consecutivo }}
+                    </div>
                   }
                 </td>
 
@@ -175,6 +182,9 @@
 
                 <td class="actions-col">
                   <div class="row-actions">
+                    <button type="button" class="btn-icon" (click)="abrirErp(op)">
+                      ERP / Cotizar
+                    </button>
                     <button type="button" class="btn-icon" (click)="abrirEditar(op)">
                       Editar
                     </button>
@@ -243,8 +253,28 @@
           </label>
 
           <label class="field">
-            <span>Cliente / Empresa</span>
+            <span>Cliente / Empresa (texto libre)</span>
             <input type="text" formControlName="nombre_cliente" placeholder="Ej. Acme S.A." />
+          </label>
+
+          <div class="field">
+            <span>Cliente ERP (Tercero)</span>
+            <app-tercero-autocomplete
+              formControlName="tercero_id"
+              [preloaded]="terceros()"
+              emptyOptionLabel="Sin cliente ERP vinculado"
+              placeholder="Buscar cliente por cédula, NIT o nombre..."
+            />
+          </div>
+
+          <label class="field">
+            <span>Lista de precios (ERP)</span>
+            <select formControlName="lista_precio_id">
+              <option [ngValue]="null">Sin lista específica</option>
+              @for (lp of listasPrecios(); track lp.id) {
+                <option [ngValue]="lp.id">{{ lp.nombre }} ({{ lp.tipo_lista }})</option>
+              }
+            </select>
           </label>
 
           <label class="field">
@@ -365,3 +395,12 @@
     </div>
   </div>
 }
+
+<!-- Panel lateral ERP: Productos, Cotizaciones, Conversión a Venta y Perfil 360° -->
+<app-oportunidad-erp-drawer
+  [oportunidad]="oportunidadErpActiva()"
+  [empresaId]="empresaId"
+  [terceros]="terceros()"
+  (cerrar)="cerrarErp()"
+  (oportunidadActualizada)="onErpActualizada()"
+/>

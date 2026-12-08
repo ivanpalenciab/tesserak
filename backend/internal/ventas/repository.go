@@ -127,6 +127,15 @@ func (r *Repository) ResolveUbicacionDefault(ctx context.Context, empresaID, suc
 	return 0, err
 }
 
+func (r *Repository) MetodoPagoBelongsToEmpresa(ctx context.Context, empresaID, metodoPagoID int32) (bool, error) {
+	var count int64
+	err := r.db.WithContext(ctx).
+		Table("metodos_pago").
+		Where("id = ? AND empresa_id = ? AND activo = TRUE AND deleted_at IS NULL", metodoPagoID, empresaID).
+		Count(&count).Error
+	return count > 0, err
+}
+
 func (r *Repository) CreateVenta(ctx context.Context, v *Venta) error {
 	return r.db.WithContext(ctx).Omit(clause.Associations).Create(v).Error
 }
@@ -149,6 +158,7 @@ func (r *Repository) FindByID(ctx context.Context, empresaID int32, id int64) (*
 		Preload("Ubicacion").
 		Preload("Cliente").
 		Preload("Moneda").
+		Preload("MetodoPago").
 		Preload("Usuario").
 		Preload("Detalles", func(db *gorm.DB) *gorm.DB {
 			return db.Order("id ASC")
@@ -210,6 +220,7 @@ func (r *Repository) List(ctx context.Context, empresaID int32, f ListarVentasQu
 		Preload("Ubicacion").
 		Preload("Cliente").
 		Preload("Moneda").
+		Preload("MetodoPago").
 		Preload("Usuario").
 		Order("ven_ventas.fecha_venta DESC, ven_ventas.id DESC").
 		Offset((f.Page - 1) * f.PageSize).

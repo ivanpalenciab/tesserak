@@ -89,3 +89,26 @@ export interface ActualizarSucursalRequest {
   direccion?: string | null;
   activo?: boolean;
 }
+
+export interface MetodoPago {
+  id: number;
+  empresa_id: number;
+  nombre: string;
+  descripcion: string | null;
+  es_defecto: boolean;
+  activo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CrearMetodoPagoRequest {
+  nombre: string;
+  descripcion?: string | null;
+  activo?: boolean;
+}
+
+export interface ActualizarMetodoPagoRequest {
+  nombre?: string;
+  descripcion?: string | null;
+  activo?: boolean;
+}

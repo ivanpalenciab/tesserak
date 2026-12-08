@@ -66,6 +66,9 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 
 	h.registerEtapaOportunidadRoutes(g)
 	h.registerOportunidadRoutes(g)
+	h.registerOportunidadERPRoutes(g)
+	h.registerCotizacionRoutes(g)
+	h.registerConversionVentaRoutes(g)
 
 	// Leads y acciones del pipeline
 	leads := g.Group("/leads")

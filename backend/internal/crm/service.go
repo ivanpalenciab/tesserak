@@ -33,7 +33,8 @@ var (
 )
 
 type Service struct {
-	repo *Repository
+	repo         *Repository
+	ventaCreator VentaCreator
 }
 
 func NewService(repo *Repository) *Service {

@@ -4,9 +4,14 @@ import { Observable } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import {
+  ActualizarEntregaRequest,
   ActualizarVentaRequest,
+  CambiarEstadoEntregaRequest,
   CrearVentaRequest,
+  EntregaVenta,
+  ListaEntregasResponse,
   ListaVentasResponse,
+  ListarEntregasFiltros,
   ListarVentasFiltros,
   Venta,
 } from './ventas.models';
@@ -43,5 +48,32 @@ export class VentasService {
 
   eliminar(id: number): Observable<void> {
     return this.http.delete<void>(`${this.api}/${id}`);
+  }
+
+  // =====================================================================
+  // Control de entregas y despacho
+  // =====================================================================
+
+  listarEntregas(filtros: ListarEntregasFiltros = {}): Observable<ListaEntregasResponse> {
+    let params = new HttpParams();
+    if (filtros.estado_entrega) params = params.set('estado_entrega', filtros.estado_entrega);
+    if (filtros.tipo_entrega) params = params.set('tipo_entrega', filtros.tipo_entrega);
+    if (filtros.venta_id) params = params.set('venta_id', String(filtros.venta_id));
+    if (filtros.q?.trim()) params = params.set('q', filtros.q.trim());
+    if (filtros.page) params = params.set('page', String(filtros.page));
+    if (filtros.page_size) params = params.set('page_size', String(filtros.page_size));
+    return this.http.get<ListaEntregasResponse>(`${this.api}/entregas`, { params });
+  }
+
+  obtenerEntrega(id: number): Observable<EntregaVenta> {
+    return this.http.get<EntregaVenta>(`${this.api}/entregas/${id}`);
+  }
+
+  actualizarEntrega(id: number, payload: ActualizarEntregaRequest): Observable<EntregaVenta> {
+    return this.http.patch<EntregaVenta>(`${this.api}/entregas/${id}`, payload);
+  }
+
+  cambiarEstadoEntrega(id: number, payload: CambiarEstadoEntregaRequest): Observable<EntregaVenta> {
+    return this.http.patch<EntregaVenta>(`${this.api}/entregas/${id}/estado`, payload);
   }
 }

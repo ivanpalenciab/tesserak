@@ -1,14 +1,17 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import {
+  ActualizarMetodoPagoRequest,
   ActualizarSecuenciaRequest,
   ActualizarSucursalRequest,
+  CrearMetodoPagoRequest,
   CrearSecuenciaRequest,
   CrearSucursalRequest,
   EmpresaDetalle,
+  MetodoPago,
   SecuenciaDocumento,
   SucursalDetalle,
   TipoDocumentoConsecutivo,
@@ -78,5 +81,27 @@ export class GestionEmpresaService {
 
   eliminarSucursal(id: number): Observable<void> {
     return this.http.delete<void>(`${this.api}/empresas/sucursales/${id}`);
+  }
+
+  listarMetodosPago(soloActivos?: boolean): Observable<MetodoPago[]> {
+    let params = new HttpParams();
+    if (soloActivos !== undefined) {
+      params = params.set('activo', String(soloActivos));
+    }
+    return this.http
+      .get<DataListResponse<MetodoPago>>(`${this.api}/empresas/metodos-pago`, { params })
+      .pipe(map((r) => r.data ?? []));
+  }
+
+  crearMetodoPago(payload: CrearMetodoPagoRequest): Observable<MetodoPago> {
+    return this.http.post<MetodoPago>(`${this.api}/empresas/metodos-pago`, payload);
+  }
+
+  actualizarMetodoPago(id: number, payload: ActualizarMetodoPagoRequest): Observable<MetodoPago> {
+    return this.http.patch<MetodoPago>(`${this.api}/empresas/metodos-pago/${id}`, payload);
+  }
+
+  eliminarMetodoPago(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.api}/empresas/metodos-pago/${id}`);
   }
 }

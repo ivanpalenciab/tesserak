@@ -82,6 +82,7 @@
               <th>Fecha</th>
               <th>Cliente</th>
               <th>Ubicación</th>
+              <th>Medio de pago</th>
               <th>Estado</th>
               <th>Total</th>
               <th class="actions-col">Acciones</th>
@@ -103,6 +104,7 @@
                   }
                 </td>
                 <td class="nowrap">{{ v.ubicacion_nombre || '#' + v.ubicacion_id }}</td>
+                <td class="nowrap">{{ v.metodo_pago_nombre || '—' }}</td>
                 <td class="nowrap">
                   <span class="status-badge" [attr.data-estado]="v.estado">{{ v.estado }}</span>
                 </td>
@@ -161,6 +163,9 @@
             Cliente: <strong>{{ det.cliente_nombre }}</strong>
             @if (det.cliente_identificacion) { ({{ det.cliente_identificacion }}) }
             · Ubicación: <strong>{{ det.ubicacion_nombre || '#' + det.ubicacion_id }}</strong>
+            @if (det.metodo_pago_nombre) {
+              · Medio de pago: <strong>{{ det.metodo_pago_nombre }}</strong>
+            }
             @if ((det.descuento_lealtad ?? 0) > 0) {
               · Redención lealtad:
               <strong class="loyalty-discount">
@@ -234,17 +239,16 @@
         }
 
         <div class="form-grid">
-          <label class="field">
+          <div class="field">
             <span>Cliente *</span>
-            <select formControlName="cliente_id" (change)="onClienteChange()">
-              <option [ngValue]="null">Seleccionar cliente...</option>
-              @for (c of clientes(); track c.id) {
-                <option [ngValue]="c.id">
-                  {{ c.razon_social }} ({{ c.numero_identificacion }})
-                </option>
-              }
-            </select>
-          </label>
+            <app-tercero-autocomplete
+              formControlName="cliente_id"
+              rolCodigo="CLIENTE"
+              [preloaded]="clientes()"
+              placeholder="Buscar cliente por cédula, NIT o nombre..."
+              (terceroSelected)="onClienteChange()"
+            />
+          </div>
 
           <label class="field">
             <span>Ubicación de salida (inventario) *</span>
@@ -252,6 +256,16 @@
               <option [ngValue]="null">Seleccionar ubicación...</option>
               @for (u of ubicaciones(); track u.id) {
                 <option [ngValue]="u.id">{{ u.codigo }} — {{ u.nombre }}</option>
+              }
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Medio de pago *</span>
+            <select formControlName="metodo_pago_id">
+              <option [ngValue]="null">Seleccionar medio de pago...</option>
+              @for (mp of metodosPago(); track mp.id) {
+                <option [ngValue]="mp.id">{{ mp.nombre }}</option>
               }
             </select>
           </label>

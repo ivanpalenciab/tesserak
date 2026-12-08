@@ -17,11 +17,12 @@ import {
   TransaccionLealtad,
 } from '../lealtad.models';
 import { LealtadOperacionService } from '../lealtad.service';
+import { TerceroAutocompleteComponent } from '../../../shared/components/tercero-autocomplete/tercero-autocomplete';
 
 @Component({
   selector: 'app-lealtad-miembros-cuentas',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink, TerceroAutocompleteComponent],
   templateUrl: './miembros-cuentas.html',
   styleUrl: './miembros-cuentas.scss',
 })

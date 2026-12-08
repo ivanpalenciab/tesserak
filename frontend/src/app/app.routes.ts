@@ -53,13 +53,9 @@ export const routes: Routes = [
           {
             path: 'empresas-contactos',
             loadComponent: () =>
-              import('./features/crm/crm-seccion-vacia/crm-seccion-vacia').then(
-                (m) => m.CrmSeccionVaciaComponent,
+              import('./features/crm/empresas-contactos/empresas-contactos').then(
+                (m) => m.CrmEmpresasContactosComponent,
               ),
-            data: {
-              titulo: 'Empresas y contactos',
-              subtitulo: 'Espacio reservado para la gestión de empresas y contactos comerciales.',
-            },
             title: 'Empresas y contactos — CRM · Tesserak',
           },
           {
@@ -73,25 +69,15 @@ export const routes: Routes = [
           {
             path: 'pipeline',
             loadComponent: () =>
-              import('./features/crm/crm-seccion-vacia/crm-seccion-vacia').then(
-                (m) => m.CrmSeccionVaciaComponent,
-              ),
-            data: {
-              titulo: 'Pipeline comercial',
-              subtitulo: 'Espacio reservado para el embudo y seguimiento visual del pipeline.',
-            },
+              import('./features/crm/pipeline/pipeline').then((m) => m.PipelineComercialComponent),
             title: 'Pipeline comercial — CRM · Tesserak',
           },
           {
             path: 'actividades',
             loadComponent: () =>
-              import('./features/crm/crm-seccion-vacia/crm-seccion-vacia').then(
-                (m) => m.CrmSeccionVaciaComponent,
+              import('./features/crm/actividades/actividades').then(
+                (m) => m.CrmActividadesComponent,
               ),
-            data: {
-              titulo: 'Actividades',
-              subtitulo: 'Espacio reservado para la agenda y seguimiento de actividades del CRM.',
-            },
             title: 'Actividades — CRM · Tesserak',
           },
           {
@@ -178,6 +164,13 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/ventas/ventas/ventas').then((m) => m.VentasComponent),
         title: 'Ventas — Tesserak',
+      },
+      {
+        path: 'entregas',
+        canActivate: [ventasGuard],
+        loadComponent: () =>
+          import('./features/ventas/entregas/entregas').then((m) => m.EntregasComponent),
+        title: 'Control de entregas — Tesserak',
       },
       {
         path: 'lealtad',

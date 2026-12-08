@@ -367,8 +367,9 @@ func (r *Repository) DeleteInteres(ctx context.Context, leadID, interesID int64)
 func (r *Repository) ResumenCRM(ctx context.Context, empresaID int32) (*ResumenCRMResponse, error) {
 	res := &ResumenCRMResponse{
 		EmpresaID:      empresaID,
-		PorEtapa:       []EtapaPipelineResumen{},
-		PorTemperatura: []TemperaturaResumen{},
+		PorEtapa:            []EtapaPipelineResumen{},
+		PorTemperatura:      []TemperaturaResumen{},
+		PorEtapaOportunidad: []EtapaOportunidadResumen{},
 	}
 
 	// Totales de leads
@@ -448,6 +449,62 @@ func (r *Repository) ResumenCRM(ctx context.Context, empresaID int32) (*ResumenC
 	}
 	res.ActividadesPendientes = acts.Pendientes
 	res.ActividadesVencidas = acts.Vencidas
+
+	// Oportunidades por etapa y KPIs del pipeline
+	_ = r.db.WithContext(ctx).
+		Table("crm_estado_oportunidades e").
+		Select(`
+			e.id AS etapa_id,
+			e.nombre,
+			e.orden,
+			e.probabilidad_pct,
+			e.es_ganada,
+			e.es_perdida,
+			COUNT(o.id) AS cantidad,
+			COALESCE(SUM(o.valor_estimado), 0) AS valor_estimado,
+			COALESCE(SUM(o.valor_estimado * o.probabilidad_pct / 100.0), 0) AS valor_ponderado
+		`).
+		Joins("LEFT JOIN crm_oportunidades o ON o.estado_oportunidad_id = e.id AND o.empresa_id = e.empresa_id AND o.deleted_at IS NULL").
+		Where("e.empresa_id = ? AND e.deleted_at IS NULL AND e.activo = TRUE", empresaID).
+		Group("e.id, e.nombre, e.orden, e.probabilidad_pct, e.es_ganada, e.es_perdida").
+		Order("e.orden ASC, e.id ASC").
+		Scan(&res.PorEtapaOportunidad).Error
+
+	for _, et := range res.PorEtapaOportunidad {
+		res.TotalOportunidades += et.Cantidad
+		if et.EsGanada {
+			res.OportunidadesGanadas += et.Cantidad
+			res.ValorGanado = round2(res.ValorGanado + et.ValorEstimado)
+		} else if et.EsPerdida {
+			res.OportunidadesPerdidas += et.Cantidad
+		} else {
+			res.OportunidadesAbiertas += et.Cantidad
+			res.ValorPipelineAbierto = round2(res.ValorPipelineAbierto + et.ValorEstimado)
+			res.ValorPipelinePonderado = round2(res.ValorPipelinePonderado + et.ValorPonderado)
+		}
+	}
+
+	// Ventas generadas desde CRM
+	_ = r.db.WithContext(ctx).
+		Table("crm_oportunidades").
+		Where("empresa_id = ? AND deleted_at IS NULL AND venta_id IS NOT NULL", empresaID).
+		Count(&res.VentasDesdeCRM).Error
+
+	// Cotizaciones totales y aprobadas
+	var cots struct {
+		Total     int64
+		Aprobadas int64
+	}
+	_ = r.db.WithContext(ctx).
+		Table("crm_cotizaciones").
+		Select(`
+			COUNT(*) AS total,
+			COALESCE(SUM(CASE WHEN estado = 'APROBADA' THEN 1 ELSE 0 END), 0) AS aprobadas
+		`).
+		Where("empresa_id = ? AND deleted_at IS NULL", empresaID).
+		Scan(&cots).Error
+	res.TotalCotizaciones = cots.Total
+	res.CotizacionesAprobadas = cots.Aprobadas
 
 	return res, nil
 }

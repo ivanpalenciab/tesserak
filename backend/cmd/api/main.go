@@ -81,7 +81,8 @@ func main() {
 	usuarios.NewHandler(usuarios.NewService(usuarios.NewRepository(db))).
 		WithAuth(cfg.JWTSecret).
 		RegisterRoutes(api)
-	crm.NewHandler(crm.NewService(crm.NewRepository(db))).
+	ventasSvc := ventas.NewService(ventas.NewRepository(db))
+	crm.NewHandler(crm.NewService(crm.NewRepository(db)).WithVentaCreator(ventasSvc)).
 		WithAuthMiddleware(auth.RequireAuth(cfg.JWTSecret)).
 		WithOptionalAuthMiddleware(auth.OptionalAuth(cfg.JWTSecret)).
 		RegisterRoutes(api)
@@ -110,7 +111,7 @@ func main() {
 		auth.RequireAuth(cfg.JWTSecret),
 	).RegisterRoutes(api)
 	ventas.NewHandler(
-		ventas.NewService(ventas.NewRepository(db)),
+		ventasSvc,
 		auth.RequireAuth(cfg.JWTSecret),
 	).RegisterRoutes(api)
 	lealtad.NewHandler(

@@ -347,16 +347,14 @@
             />
           </label>
 
-          <label class="field">
+          <div class="field">
             <span>Proveedor *</span>
-            <select formControlName="tercero_empresa_rol_id">
-              <option [ngValue]="null">Seleccionar proveedor...</option>
-              @for (prov of proveedores(); track prov.tercero_rol_id) {
-                <option [ngValue]="prov.tercero_rol_id">
-                  {{ prov.identificacion }} — {{ prov.razon_social }}
-                </option>
-              }
-            </select>
+            <app-tercero-autocomplete
+              formControlName="tercero_empresa_rol_id"
+              rolCodigo="PROVEEDOR"
+              valueField="rol_id"
+              placeholder="Buscar proveedor por NIT, cédula o nombre..."
+            />
             @if (
               form.controls.tercero_empresa_rol_id.touched &&
               form.controls.tercero_empresa_rol_id.invalid
@@ -367,7 +365,7 @@
                 No hay terceros con rol Proveedor activos. Regístralos en el módulo Terceros.
               </small>
             }
-          </label>
+          </div>
 
           <label class="field">
             <span>Moneda</span>

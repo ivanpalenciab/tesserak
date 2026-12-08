@@ -405,6 +405,11 @@ export interface Oportunidad {
   sucursal_id: number | null;
   lead_id: number | null;
   campana_id: number | null;
+  tercero_id: number | null;
+  tercero_nombre?: string;
+  lista_precio_id: number | null;
+  venta_id: number | null;
+  venta_consecutivo?: string;
   estado_oportunidad_id: number;
   motivo_descarte_id: number | null;
   usuario_asignado_id: number | null;
@@ -445,6 +450,8 @@ export interface CrearOportunidadRequest {
   sucursal_id?: number | null;
   lead_id?: number | null;
   campana_id?: number | null;
+  tercero_id?: number | null;
+  lista_precio_id?: number | null;
   estado_oportunidad_id: number;
   motivo_descarte_id?: number | null;
   titulo: string;
@@ -461,6 +468,8 @@ export interface CrearOportunidadRequest {
 export interface ActualizarOportunidadRequest {
   lead_id?: number | null;
   campana_id?: number | null;
+  tercero_id?: number | null;
+  lista_precio_id?: number | null;
   estado_oportunidad_id?: number;
   motivo_descarte_id?: number | null;
   titulo?: string;
@@ -476,4 +485,282 @@ export interface ActualizarOportunidadRequest {
 export interface CambiarEstadoOportunidadRequest {
   estado_oportunidad_id: number;
   motivo_descarte_id?: number | null;
+}
+
+// =====================================================================
+// Integración CRM <-> ERP: Ítems, Cotizaciones, Ventas y Perfil 360°
+// =====================================================================
+
+export interface OportunidadItem {
+  id: number;
+  empresa_id: number;
+  oportunidad_id: number;
+  articulo_id: number;
+  articulo_codigo?: string;
+  articulo_nombre?: string;
+  lista_precio_id: number | null;
+  descripcion: string | null;
+  cantidad: number;
+  precio_unitario: number;
+  descuento_pct: number;
+  impuesto_pct: number;
+  subtotal: number;
+  impuesto: number;
+  total: number;
+  stock_disponible: number;
+  notas: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CrearOportunidadItemRequest {
+  articulo_id: number;
+  lista_precio_id?: number | null;
+  descripcion?: string;
+  cantidad: number;
+  precio_unitario?: number;
+  descuento_pct?: number;
+  impuesto_pct?: number;
+  notas?: string;
+}
+
+export interface ActualizarOportunidadItemRequest {
+  lista_precio_id?: number | null;
+  descripcion?: string;
+  cantidad?: number;
+  precio_unitario?: number;
+  descuento_pct?: number;
+  impuesto_pct?: number;
+  notas?: string;
+}
+
+export interface CatalogoArticuloERPItem {
+  id: number;
+  codigo: string;
+  nombre: string;
+  tipo_articulo: string;
+  precio_sugerido: number;
+  impuesto_pct: number;
+  stock_disponible: number;
+}
+
+export type EstadoCotizacion = 'BORRADOR' | 'ENVIADA' | 'APROBADA' | 'RECHAZADA' | 'VENCIDA';
+
+export interface CotizacionDetalle {
+  id: number;
+  articulo_id: number;
+  articulo_codigo?: string;
+  articulo_nombre?: string;
+  descripcion: string | null;
+  cantidad: number;
+  precio_unitario: number;
+  descuento_pct: number;
+  impuesto_pct: number;
+  subtotal: number;
+  impuesto: number;
+  total: number;
+}
+
+export interface Cotizacion {
+  id: number;
+  empresa_id: number;
+  sucursal_id: number | null;
+  oportunidad_id: number;
+  tercero_id: number | null;
+  tercero_nombre?: string;
+  lista_precio_id: number | null;
+  moneda_id: number | null;
+  consecutivo: string;
+  version: number;
+  estado: EstadoCotizacion;
+  fecha_emision: string;
+  fecha_validez: string | null;
+  subtotal: number;
+  total_descuento: number;
+  total_impuesto: number;
+  total: number;
+  condiciones_comerciales: string | null;
+  notas: string | null;
+  venta_id: number | null;
+  created_by: number;
+  created_at: string;
+  updated_at: string;
+  detalles?: CotizacionDetalle[];
+}
+
+export interface CrearCotizacionRequest {
+  fecha_emision?: string;
+  fecha_validez?: string;
+  tercero_id?: number | null;
+  lista_precio_id?: number | null;
+  moneda_id?: number | null;
+  condiciones_comerciales?: string;
+  notas?: string;
+}
+
+export interface ConvertirOportunidadAVentaRequest {
+  cotizacion_id?: number | null;
+  sucursal_id?: number | null;
+  ubicacion_id?: number | null;
+  cliente_id?: number | null;
+  estado?: 'BORRADOR' | 'REGISTRADA' | 'PAGADA';
+  fecha_venta?: string;
+  fecha_vencimiento?: string;
+  observaciones?: string;
+  puntos_redimir?: number | null;
+}
+
+export interface ConvertirOportunidadAVentaResponse {
+  oportunidad: Oportunidad;
+  venta: {
+    id: number;
+    consecutivo: string;
+    estado: string;
+    total: number;
+    puntos_redimidos: number;
+    descuento_lealtad: number;
+  };
+}
+
+export interface ResumenERPLealtadCuenta {
+  cuenta_id: number;
+  programa_id: number;
+  programa_codigo: string;
+  programa_nombre: string;
+  estado: string;
+  saldo_puntos: number;
+  valor_punto_redencion: number;
+  valor_equivalente: number;
+  permite_redimir: boolean;
+}
+
+export interface ResumenERPVentaItem {
+  id: number;
+  consecutivo: string;
+  fecha_venta: string;
+  estado: string;
+  total: number;
+}
+
+export interface ResumenERPTercero {
+  tercero_id: number;
+  tipo_identificacion: string;
+  numero_identificacion: string;
+  razon_social: string;
+  email: string | null;
+  telefono: string | null;
+  total_ventas: number;
+  monto_acumulado_ventas: number;
+  ultima_venta_fecha: string | null;
+  ventas_recientes: ResumenERPVentaItem[];
+  total_puntos_disponibles: number;
+  valor_puntos_estimado: number;
+  cuentas_lealtad: ResumenERPLealtadCuenta[];
+}
+
+// =====================================================================
+// Resumen CRM (Dashboard comercial) & Actividades
+// =====================================================================
+
+export interface EtapaPipelineResumen {
+  estado_id: number;
+  nombre: string;
+  orden: number;
+  es_estado_final: boolean;
+  cantidad: number;
+  valor_estimado: number;
+}
+
+export interface TemperaturaResumen {
+  temperatura: TemperaturaLead;
+  cantidad: number;
+  valor_estimado: number;
+}
+
+export interface EtapaOportunidadResumen {
+  etapa_id: number;
+  nombre: string;
+  orden: number;
+  probabilidad_pct: number;
+  es_ganada: boolean;
+  es_perdida: boolean;
+  cantidad: number;
+  valor_estimado: number;
+  valor_ponderado: number;
+}
+
+export interface ResumenCRM {
+  empresa_id: number;
+  total_leads: number;
+  leads_convertidos: number;
+  tasa_conversion_pct: number;
+  valor_estimado_total: number;
+  actividades_pendientes: number;
+  actividades_vencidas: number;
+  por_etapa: EtapaPipelineResumen[];
+  por_temperatura: TemperaturaResumen[];
+  total_oportunidades: number;
+  oportunidades_abiertas: number;
+  oportunidades_ganadas: number;
+  oportunidades_perdidas: number;
+  valor_pipeline_abierto: number;
+  valor_pipeline_ponderado: number;
+  valor_ganado: number;
+  total_cotizaciones: number;
+  cotizaciones_aprobadas: number;
+  ventas_desde_crm: number;
+  por_etapa_oportunidad: EtapaOportunidadResumen[];
+}
+
+export type TipoActividadCRM = 'LLAMADA' | 'CORREO' | 'REUNION' | 'WHATSAPP' | 'TAREA' | 'NOTA';
+export type EstadoActividadCRM = 'PENDIENTE' | 'COMPLETADA' | 'CANCELADA';
+
+export interface ActividadCRM {
+  id: number;
+  lead_id: number;
+  usuario_id: number;
+  tipo_actividad: TipoActividadCRM;
+  fecha_actividad: string;
+  fecha_vencimiento: string | null;
+  estado: EstadoActividadCRM;
+  asunto: string;
+  observaciones: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ListaActividadesResponse {
+  data: ActividadCRM[];
+  page: number;
+  page_size: number;
+  total: number;
+}
+
+export interface ListarActividadesFiltros {
+  empresa_id?: number;
+  usuario_id?: number;
+  tipo_actividad?: TipoActividadCRM | '';
+  estado?: EstadoActividadCRM | '';
+  solo_vencidas?: boolean;
+  page?: number;
+  page_size?: number;
+}
+
+export interface CrearActividadRequest {
+  usuario_id: number;
+  tipo_actividad: TipoActividadCRM;
+  fecha_actividad?: string;
+  fecha_vencimiento?: string | null;
+  estado?: EstadoActividadCRM;
+  asunto: string;
+  observaciones?: string;
+}
+
+export interface ActualizarActividadRequest {
+  tipo_actividad?: TipoActividadCRM;
+  fecha_actividad?: string;
+  fecha_vencimiento?: string | null;
+  estado?: EstadoActividadCRM;
+  asunto?: string;
+  observaciones?: string;
 }

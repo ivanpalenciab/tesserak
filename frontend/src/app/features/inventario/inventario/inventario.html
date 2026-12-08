@@ -462,18 +462,15 @@
             />
           </label>
 
-          <label class="field">
+          <div class="field">
             <span>Tercero asociado (opcional — devoluciones)</span>
-            <select formControlName="tercero_id">
-              <option [ngValue]="null">Ninguno</option>
-              @for (ter of terceros(); track ter.id) {
-                <option [ngValue]="ter.id">
-                  {{ ter.tipo_identificacion }} {{ ter.numero_identificacion }} —
-                  {{ ter.razon_social }}
-                </option>
-              }
-            </select>
-          </label>
+            <app-tercero-autocomplete
+              formControlName="tercero_id"
+              [preloaded]="terceros()"
+              emptyOptionLabel="Ninguno"
+              placeholder="Buscar tercero por cédula, NIT o nombre..."
+            />
+          </div>
 
           <label class="field full">
             <span>Observaciones</span>
