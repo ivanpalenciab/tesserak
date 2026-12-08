@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600, alias="RATE_LIMIT_WINDOW_SECONDS")
     max_request_body_bytes: int = Field(default=1_048_576, ge=1024, le=10_485_760, alias="MAX_REQUEST_BODY_BYTES")
 
+    # Secretos opcionales para verificar firmas HMAC de webhooks E-Commerce
+    shopify_webhook_secret: str | None = Field(default=None, alias="SHOPIFY_WEBHOOK_SECRET")
+    woocommerce_webhook_secret: str | None = Field(default=None, alias="WOOCOMMERCE_WEBHOOK_SECRET")
+
     @property
     def sqlalchemy_database_uri(self) -> str:
         """Construye la URI SQLAlchemy para PostgreSQL usando psycopg v3."""

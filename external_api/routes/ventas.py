@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, Header, Query, Response, status
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from config.db import get_db
+from config.settings import Settings, get_settings
 from schemas.auth import TokenClaimsResponse
 from schemas.errors import ErrorResponse
 from schemas.ventas import (
@@ -23,6 +24,7 @@ from services.ventas_service import (
     map_woocommerce_order_to_venta_request,
     update_venta,
 )
+from services.webhook_security import verify_shopify_hmac, verify_woocommerce_hmac
 
 router = APIRouter(
     prefix="/ventas",
@@ -210,9 +212,15 @@ def eliminar_venta_endpoint(
         "el cliente automáticamente, descuenta inventario y garantiza idempotencia mediante `shopify:{id}`."
     ),
 )
-def importar_orden_shopify_endpoint(
+async def importar_orden_shopify_endpoint(
+    request: Request,
     order: ShopifyOrderWebhookRequest,
     response: Response,
+    x_shopify_hmac_sha256: str | None = Header(
+        default=None,
+        alias="X-Shopify-Hmac-Sha256",
+        description="Firma HMAC-SHA256 Base64 enviada por Shopify (obligatoria si `SHOPIFY_WEBHOOK_SECRET` está configurado).",
+    ),
     sucursal_id: int | None = Query(
         default=None, gt=0, description="Sucursal destino (si se omite, usa la sucursal principal del token)."
     ),
@@ -224,7 +232,10 @@ def importar_orden_shopify_endpoint(
     ),
     claims: TokenClaimsResponse = Depends(require_ventas_access),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> VentaResponse:
+    raw_body = await request.body()
+    verify_shopify_hmac(raw_body, x_shopify_hmac_sha256, settings.shopify_webhook_secret)
     canonical = map_shopify_order_to_venta_request(
         order,
         sucursal_id=sucursal_id,
@@ -250,9 +261,15 @@ def importar_orden_shopify_endpoint(
         "el cliente desde `billing`, descuenta inventario y garantiza idempotencia mediante `woocommerce:{id}`."
     ),
 )
-def importar_orden_woocommerce_endpoint(
+async def importar_orden_woocommerce_endpoint(
+    request: Request,
     order: WooCommerceOrderWebhookRequest,
     response: Response,
+    x_wc_webhook_signature: str | None = Header(
+        default=None,
+        alias="X-WC-Webhook-Signature",
+        description="Firma HMAC-SHA256 Base64 enviada por WooCommerce (obligatoria si `WOOCOMMERCE_WEBHOOK_SECRET` está configurado).",
+    ),
     sucursal_id: int | None = Query(
         default=None, gt=0, description="Sucursal destino (si se omite, usa la sucursal principal del token)."
     ),
@@ -264,7 +281,10 @@ def importar_orden_woocommerce_endpoint(
     ),
     claims: TokenClaimsResponse = Depends(require_ventas_access),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> VentaResponse:
+    raw_body = await request.body()
+    verify_woocommerce_hmac(raw_body, x_wc_webhook_signature, settings.woocommerce_webhook_secret)
     canonical = map_woocommerce_order_to_venta_request(
         order,
         sucursal_id=sucursal_id,

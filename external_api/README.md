@@ -12,8 +12,8 @@ API REST construida con **FastAPI** para habilitar conexiones externas seguras d
   - Aislamiento estricto multi-empresa y por sucursales con política *fail-closed* (`assert_empresa_access`, `assert_sucursal_access`, `resolve_target_sucursal`).
 - **Verificación de token** (`GET /api/v1/auth/me`) e **introspección de permisos efectivos** (`GET /api/v1/auth/permissions`) protegidas con `HTTPBearer`.
 - **Módulo de Ventas para integraciones propias y e-commerce**:
-  - API canónica (`POST/GET/PATCH/DELETE /api/v1/ventas`) con soporte para `articulo_id` o SKU (`articulo_codigo`), resolución/creación automática de clientes o *Consumidor Final*, moneda por ID o código ISO, idempotencia (`referencia_externa` / `Idempotency-Key`) y descuento transaccional de inventario (`SALIDA_VENTA`).
-  - Adaptadores nativos listos para **Shopify** (`POST /api/v1/ventas/integraciones/shopify`) y **WooCommerce** (`POST /api/v1/ventas/integraciones/woocommerce`).
+  - API canónica (`POST/GET/PATCH/DELETE /api/v1/ventas`) con soporte para `articulo_id` o SKU (`articulo_codigo`), resolución/creación automática de clientes o *Consumidor Final*, moneda por ID o código ISO, idempotencia (`referencia_externa` / `Idempotency-Key`), descuento transaccional de inventario (`SALIDA_VENTA`), reingreso automático al anular (`DEVOLUCION_CLIENTE`) e integración atómica de **Lealtad** (redención con `puntos_redimir`, acumulación automática por reglas y reverso al anular/eliminar).
+  - Adaptadores nativos listos para **Shopify** (`POST /api/v1/ventas/integraciones/shopify`) y **WooCommerce** (`POST /api/v1/ventas/integraciones/woocommerce`), con verificación opcional de firma HMAC-SHA256 (`X-Shopify-Hmac-Sha256` / `X-WC-Webhook-Signature`) y manejo idempotente de cancelaciones/reembolsos.
 - **Módulo de Productos** (`/api/v1/productos`): catálogo CRUD con búsqueda directa por SKU (`GET /api/v1/productos/sku/{codigo}`), catálogos auxiliares (`GET /api/v1/productos/catalogos`), sincronización incremental (`updated_since`) y stock agregado opcional.
 - **Módulo de Inventario** (`/api/v1/inventario`): consulta de stock por ubicación o por SKU (`GET /api/v1/inventario/stock/sku/{codigo}`), gestión de bodegas y movimientos transaccionales (`ENTRADA`, `SALIDA`, `TRASLADO`) por ID o SKU.
 - **Módulo de Listas de Precios** (`/api/v1/listas-precios`): gestión de listas y detalles por ID o SKU, sincronización incremental (`updated_since`) y consulta de precios vigentes con escalas de volumen e IVA (`GET /api/v1/listas-precios/vigentes/sku/{codigo}`).
@@ -81,3 +81,88 @@ Authorization: Bearer <access_token>
 ```powershell
 pytest -v
 ```
+
+## Despliegue con Docker Compose
+
+Desde la raíz del monorepo, el servicio `external-api` queda orquestado junto con `postgres` y `backend`:
+
+```powershell
+docker compose up -d --build external-api
+```
+
+Variables recomendadas para producción:
+- `EXTERNAL_API_JWT_SECRET`: clave aleatoria segura (mín. 32 caracteres).
+- `EXTERNAL_API_CORS_ORIGINS`: orígenes permitidos separados por coma.
+- `SHOPIFY_WEBHOOK_SECRET` / `WOOCOMMERCE_WEBHOOK_SECRET`: secretos para validar firmas HMAC-SHA256 en webhooks directos.
+
+## Guía rápida de integración para clientes
+
+### 1. Obtener token JWT
+
+```bash
+curl -X POST http://localhost:8000/api/v1/auth/token \
+  -H "Content-Type: application/json" \
+  -d '{"usuario":"admin.acme","key":"550e8400-e29b-41d4-a716-446655440000"}'
+```
+
+### 2. Sincronizar catálogo, precios vigentes y stock por SKU
+
+```bash
+# Catálogo incremental con stock agregado
+curl "http://localhost:8000/api/v1/productos?incluir_stock=true&updated_since=2026-12-01T00:00:00Z" \
+  -H "Authorization: Bearer <ACCESS_TOKEN>"
+
+# Precio vigente por SKU (con IVA y escalas de cantidad)
+curl "http://localhost:8000/api/v1/listas-precios/vigentes/sku/SKU-CAMISA-M?cantidad=1" \
+  -H "Authorization: Bearer <ACCESS_TOKEN>"
+
+# Stock disponible por SKU y bodega
+curl "http://localhost:8000/api/v1/inventario/stock/sku/SKU-CAMISA-M" \
+  -H "Authorization: Bearer <ACCESS_TOKEN>"
+```
+
+### 3. Registrar una venta (integración propia con idempotencia)
+
+```bash
+curl -X POST http://localhost:8000/api/v1/ventas \
+  -H "Authorization: Bearer <ACCESS_TOKEN>" \
+  -H "Idempotency-Key: ORD-2026-00045" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "moneda_codigo": "COP",
+    "estado": "PAGADA",
+    "canal_origen": "TIENDA_PROPIA",
+    "referencia_externa": "ORD-2026-00045",
+    "cliente": {
+      "tipo_identificacion": "CC",
+      "numero_identificacion": "1020304050",
+      "razon_social": "María Rojas",
+      "email": "maria@correo.com"
+    },
+    "detalles": [
+      {"articulo_codigo": "SKU-CAMISA-M", "cantidad": 2, "precio_unitario": 85000}
+    ]
+  }'
+```
+
+### 4. Conectar Shopify o WooCommerce
+
+- **Shopify:** apunta los webhooks `orders/paid` y `orders/cancelled` (o `refunds/create`) a `POST /api/v1/ventas/integraciones/shopify` enviando `Authorization: Bearer <ACCESS_TOKEN>` y `X-Shopify-Hmac-Sha256`.
+- **WooCommerce:** apunta los webhooks `order.created` y `order.updated` a `POST /api/v1/ventas/integraciones/woocommerce` enviando `Authorization: Bearer <ACCESS_TOKEN>` y `X-WC-Webhook-Signature`.
+
+### 5. Auditar cambios de integraciones vs. plataforma interna
+
+```bash
+curl "http://localhost:8000/api/v1/auditoria?origen=WEBHOOK_SHOPIFY" \
+  -H "Authorization: Bearer <ACCESS_TOKEN_ADMIN>"
+```
+
+## Futuros desarrollos (Roadmap)
+
+### Integración del módulo CRM con la API de Facebook (Meta)
+- **Objetivo:** Conectar el módulo de **CRM** con la API de **Facebook / Meta** (Meta Conversions API y Lead Ads) para registrar y sincronizar principalmente las **conversiones provenientes de Facebook**.
+- **Requisitos clave a implementar:**
+  - Registro exacto de la **fecha y hora de cada conversión** (`TIMESTAMPTZ` en UTC / `event_time`) en base de datos.
+  - Vinculación de cada conversión con su lead (`crm_leads`), oportunidad (`crm_oportunidades`) y campaña asociada (`crm_campanas`).
+  - Identificador único por evento (`event_id`) para garantizar idempotencia y deduplicación con Meta.
+  - Registro en `auditoria_eventos` con origen diferenciado para trazabilidad completa frente a cambios de la plataforma interna.

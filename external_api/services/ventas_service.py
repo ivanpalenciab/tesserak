@@ -56,6 +56,11 @@ from schemas.ventas import (
 )
 from services.authorization import assert_sucursal_access, resolve_target_sucursal
 from services.exceptions import APIError
+from services.lealtad_ventas_service import (
+    acumular_por_venta_tx,
+    redimir_por_venta_tx,
+    revertir_por_venta_tx,
+)
 
 CONSUMIDOR_FINAL_TIPO = "CC"
 CONSUMIDOR_FINAL_NUM = "222222222222"
@@ -668,6 +673,113 @@ def _registrar_salida_venta_tx(db: Session, venta: Venta, detalles: list[VentaDe
     db.flush()
 
 
+def _registrar_devolucion_venta_tx(db: Session, venta: Venta) -> None:
+    """Reingresa stock de forma idempotente (DEVOLUCION_CLIENTE) al anular una venta despachada."""
+    doc_salida = db.scalar(
+        select(InvDocumento).where(
+            InvDocumento.empresa_id == venta.empresa_id,
+            InvDocumento.documento_origen_tipo == "VENTA",
+            InvDocumento.documento_origen_id == venta.id,
+        )
+    )
+    if doc_salida is None:
+        return
+
+    ya_devuelta = db.scalar(
+        select(func.count(InvDocumento.id)).where(
+            InvDocumento.empresa_id == venta.empresa_id,
+            InvDocumento.documento_origen_tipo == "VENTA_ANULACION",
+            InvDocumento.documento_origen_id == venta.id,
+        )
+    )
+    if ya_devuelta and ya_devuelta > 0:
+        return
+
+    lineas_salida = list(
+        db.scalars(
+            select(InvMovimientoDetalle)
+            .where(InvMovimientoDetalle.documento_id == doc_salida.id)
+            .order_by(InvMovimientoDetalle.id.asc())
+        ).all()
+    )
+    if not lineas_salida:
+        return
+
+    tipo_dev = db.scalar(
+        select(InvTipoMovimiento).where(
+            func.upper(InvTipoMovimiento.codigo) == "DEVOLUCION_CLIENTE",
+            InvTipoMovimiento.activo.is_(True),
+        )
+    )
+    if tipo_dev is None:
+        raise APIError(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            code="tipo_movimiento_no_encontrado",
+            message="No existe el tipo de movimiento de inventario 'DEVOLUCION_CLIENTE' activo.",
+        )
+
+    now = datetime.now(UTC)
+    consecutivo_inv = _generar_consecutivo_tx(db, venta.empresa_id, "INVENTARIO", now)
+    doc_dev = InvDocumento(
+        empresa_id=venta.empresa_id,
+        sucursal_id=venta.sucursal_id,
+        tipo_movimiento_id=tipo_dev.id,
+        consecutivo=consecutivo_inv,
+        fecha=now,
+        tercero_id=venta.cliente_id,
+        motivo=f"Reingreso automático por anulación de venta {venta.consecutivo}",
+        observaciones=venta.observaciones,
+        documento_origen_tipo="VENTA_ANULACION",
+        documento_origen_id=venta.id,
+        usuario_id=venta.usuario_id,
+        estado="APLICADO",
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(doc_dev)
+    db.flush()
+
+    for linea in lineas_salida:
+        ubic_id = linea.ubicacion_origen_id or venta.ubicacion_id
+        stock_stmt = select(InvStock).where(
+            InvStock.empresa_id == venta.empresa_id,
+            InvStock.articulo_id == linea.articulo_id,
+            InvStock.ubicacion_id == ubic_id,
+        )
+        if db.bind is not None and db.bind.dialect.name == "postgresql":
+            stock_stmt = stock_stmt.with_for_update()
+
+        stock = db.scalar(stock_stmt)
+        qty = _round4(linea.cantidad)
+        if stock is None:
+            stock = InvStock(
+                empresa_id=venta.empresa_id,
+                articulo_id=linea.articulo_id,
+                ubicacion_id=ubic_id,
+                cantidad=qty,
+                costo_promedio=linea.costo_unitario,
+                updated_at=now,
+            )
+            db.add(stock)
+        else:
+            stock.cantidad = _round4(Decimal(str(stock.cantidad)) + qty)
+            stock.updated_at = now
+
+        db.add(
+            InvMovimientoDetalle(
+                documento_id=doc_dev.id,
+                articulo_id=linea.articulo_id,
+                ubicacion_origen_id=None,
+                ubicacion_destino_id=ubic_id,
+                cantidad=qty,
+                costo_unitario=linea.costo_unitario,
+                created_at=now,
+            )
+        )
+
+    db.flush()
+
+
 def _hydrate_venta_response(
     db: Session,
     venta: Venta,
@@ -790,11 +902,31 @@ def create_venta(
     )
     effective_canal = payload.canal_origen or ("API_EXTERNA" if effective_ref else None)
 
-    # Idempotencia: si ya existe una venta activa con esa referencia externa, devolverla sin duplicar
+    # Idempotencia + manejo de cancelación/reembolso por webhook
     if effective_ref:
         existing = _find_by_referencia_externa(db, claims.empresa_id, effective_ref, effective_canal)
         if existing is not None:
             assert_sucursal_access(claims, existing.sucursal_id)
+            if payload.estado == "ANULADA" and existing.estado != "ANULADA":
+                try:
+                    existing.estado = "ANULADA"
+                    existing.updated_at = datetime.now(UTC)
+                    db.flush()
+                    _registrar_devolucion_venta_tx(db, existing)
+                    revertir_por_venta_tx(
+                        db,
+                        empresa_id=claims.empresa_id,
+                        sucursal_id=existing.sucursal_id,
+                        usuario_id=claims.usuario_id,
+                        venta_id=existing.id,
+                        consecutivo=existing.consecutivo,
+                        motivo="anulación externa",
+                    )
+                    db.commit()
+                except Exception:
+                    db.rollback()
+                    raise
+                return _hydrate_venta_response(db, existing, include_detalles=True), True
             return _hydrate_venta_response(db, existing, include_detalles=True), True
 
     fecha_venta = _parse_timestamp(payload.fecha_venta) if payload.fecha_venta else datetime.now(UTC)
@@ -875,6 +1007,37 @@ def create_venta(
 
         if venta.estado in ESTADOS_CON_INVENTARIO:
             _registrar_salida_venta_tx(db, venta, detalles)
+
+            total_neto = venta.total
+            if payload.puntos_redimir and payload.puntos_redimir > 0:
+                descuento = redimir_por_venta_tx(
+                    db,
+                    empresa_id=claims.empresa_id,
+                    sucursal_id=venta.sucursal_id,
+                    cliente_id=venta.cliente_id,
+                    usuario_id=claims.usuario_id,
+                    venta_id=venta.id,
+                    consecutivo=venta.consecutivo,
+                    puntos_redimir=payload.puntos_redimir,
+                    total_antes_desc=venta.total,
+                )
+                total_neto = _round4(venta.total - descuento)
+                venta.puntos_redimidos = payload.puntos_redimir
+                venta.descuento_lealtad = descuento
+                venta.total = total_neto
+                db.flush()
+
+            acumular_por_venta_tx(
+                db,
+                empresa_id=claims.empresa_id,
+                sucursal_id=venta.sucursal_id,
+                cliente_id=venta.cliente_id,
+                usuario_id=claims.usuario_id,
+                venta_id=venta.id,
+                consecutivo=venta.consecutivo,
+                total_venta=total_neto,
+                fecha=venta.fecha_venta,
+            )
 
         db.commit()
     except APIError:
@@ -1090,6 +1253,28 @@ def update_venta(
 
         if venta.estado in ESTADOS_CON_INVENTARIO:
             _registrar_salida_venta_tx(db, venta, list(venta.detalles))
+            acumular_por_venta_tx(
+                db,
+                empresa_id=claims.empresa_id,
+                sucursal_id=venta.sucursal_id,
+                cliente_id=venta.cliente_id,
+                usuario_id=venta.usuario_id,
+                venta_id=venta.id,
+                consecutivo=venta.consecutivo,
+                total_venta=venta.total,
+                fecha=venta.fecha_venta,
+            )
+        elif venta.estado == "ANULADA":
+            _registrar_devolucion_venta_tx(db, venta)
+            revertir_por_venta_tx(
+                db,
+                empresa_id=claims.empresa_id,
+                sucursal_id=venta.sucursal_id,
+                usuario_id=venta.usuario_id,
+                venta_id=venta.id,
+                consecutivo=venta.consecutivo,
+                motivo="anulación",
+            )
 
         db.commit()
     except APIError:
@@ -1122,6 +1307,15 @@ def delete_venta(db: Session, claims: TokenClaimsResponse, venta_id: int) -> Non
         )
     assert_sucursal_access(claims, venta.sucursal_id)
     now = datetime.now(UTC)
+    revertir_por_venta_tx(
+        db,
+        empresa_id=claims.empresa_id,
+        sucursal_id=venta.sucursal_id,
+        usuario_id=venta.usuario_id,
+        venta_id=venta.id,
+        consecutivo=venta.consecutivo,
+        motivo="eliminación",
+    )
     venta.deleted_at = now
     venta.updated_at = now
     db.commit()

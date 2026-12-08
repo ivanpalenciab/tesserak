@@ -220,6 +220,14 @@ class CrearVentaRequest(BaseModel):
         max_length=4500,
         description="Notas u observaciones adicionales de la venta.",
     )
+    puntos_redimir: int | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "Cantidad opcional de puntos de lealtad a redimir como descuento en esta venta "
+            "(requiere que el cliente sea miembro activo de un programa adherido)."
+        ),
+    )
     detalles: list[VentaDetalleInput] = Field(
         ...,
         min_length=1,
