@@ -10,7 +10,6 @@ secrets/
 
 # Carpetas locales / externas
 /Api
-/MCP
 /external_api
 
 
