@@ -232,3 +232,299 @@ def err_stock_insuficiente(
             f"(disponible: {disponible:.2f}, requerido: {requerido:.2f})"
         ),
     )
+
+
+# Errores del módulo CRM (paridad con backend/internal/crm)
+ERR_CRM_ORIGEN_NO_ENCONTRADO = AppError(
+    status=404,
+    code="origen_no_encontrado",
+    message="el origen de lead no existe",
+)
+ERR_CRM_ESTADO_NO_ENCONTRADO = AppError(
+    status=404,
+    code="estado_no_encontrado",
+    message="el estado de lead no existe",
+)
+ERR_CRM_MOTIVO_NO_ENCONTRADO = AppError(
+    status=404,
+    code="motivo_descarte_no_encontrado",
+    message="el motivo de descarte no existe",
+)
+ERR_CRM_ETAPA_NO_ENCONTRADA = AppError(
+    status=404,
+    code="etapa_oportunidad_no_encontrada",
+    message="la etapa de oportunidad no existe",
+)
+ERR_CRM_ETAPA_CIERRE_INVALIDO = AppError(
+    status=400,
+    code="etapa_cierre_invalido",
+    message="una etapa de oportunidad no puede ser ganada y perdida al mismo tiempo",
+)
+ERR_CRM_LEAD_NO_ENCONTRADO = AppError(
+    status=404,
+    code="lead_no_encontrado",
+    message="el lead no existe",
+)
+ERR_CRM_ACTIVIDAD_NO_ENCONTRADA = AppError(
+    status=404,
+    code="actividad_no_encontrada",
+    message="la actividad no existe",
+)
+ERR_CRM_INTERES_NO_ENCONTRADO = AppError(
+    status=404,
+    code="interes_no_encontrado",
+    message="el interés de producto no existe",
+)
+ERR_CRM_LEAD_YA_CONVERTIDO = AppError(
+    status=409,
+    code="lead_ya_convertido",
+    message="el lead ya fue convertido previamente",
+)
+ERR_CRM_USUARIO_OTRA_EMPRESA = AppError(
+    status=422,
+    code="usuario_invalido",
+    message="el usuario no existe o no pertenece a la empresa",
+)
+ERR_CRM_ESTADO_OTRA_EMPRESA = AppError(
+    status=422,
+    code="estado_invalido",
+    message="el estado o etapa no pertenece a la empresa",
+)
+ERR_CRM_INTERES_SIN_REFERENCIA = AppError(
+    status=400,
+    code="interes_sin_referencia",
+    message="debe indicar empresa_producto_id, categoria_id o notas",
+)
+ERR_CRM_NOMBRE_DUPLICADO = AppError(
+    status=409,
+    code="duplicado",
+    message="ya existe un registro con ese nombre en la empresa",
+)
+ERR_CRM_OPORTUNIDAD_NO_ENCONTRADA = AppError(
+    status=404,
+    code="oportunidad_no_encontrada",
+    message="la oportunidad no existe",
+)
+ERR_CRM_ITEM_NO_ENCONTRADO = AppError(
+    status=404,
+    code="item_no_encontrado",
+    message="el ítem de oportunidad no existe",
+)
+ERR_CRM_COTIZACION_NO_ENCONTRADA = AppError(
+    status=404,
+    code="cotizacion_no_encontrada",
+    message="la cotización no existe",
+)
+ERR_CRM_COTIZACION_SIN_DETALLES = AppError(
+    status=422,
+    code="cotizacion_sin_detalles",
+    message="la oportunidad no tiene ítems ni se enviaron detalles para cotizar",
+)
+ERR_CRM_COTIZACION_FECHA_VALIDEZ = AppError(
+    status=400,
+    code="fecha_validez_invalida",
+    message="fecha_validez debe ser mayor o igual a fecha_emision",
+)
+ERR_CRM_COTIZACION_YA_CONVERTIDA = AppError(
+    status=409,
+    code="cotizacion_ya_convertida",
+    message="la cotización ya fue convertida en una venta",
+)
+ERR_CRM_OPORTUNIDAD_YA_CONVERTIDA_VENTA = AppError(
+    status=409,
+    code="oportunidad_ya_convertida_venta",
+    message="esta oportunidad ya fue convertida en una venta",
+)
+ERR_CRM_OPORTUNIDAD_SIN_ITEMS_VENTA = AppError(
+    status=422,
+    code="oportunidad_sin_items",
+    message="agrega al menos un producto/servicio o selecciona una cotización antes de generar la venta",
+)
+ERR_CRM_VENTAS_NO_CONFIGURADO = AppError(
+    status=500,
+    code="ventas_no_configurado",
+    message="el servicio de ventas no está disponible para conversión",
+)
+ERR_CRM_SUCURSAL_REQUERIDA_VENTA = AppError(
+    status=400,
+    code="sucursal_requerida",
+    message="indica la sucursal para registrar la venta",
+)
+ERR_CRM_TIPO_CAMPANA_NO_ENCONTRADO = AppError(
+    status=404,
+    code="tipo_campana_no_encontrado",
+    message="el tipo de campaña no existe",
+)
+ERR_CRM_TIPO_CAMPANA_INACTIVO = AppError(
+    status=422,
+    code="tipo_campana_inactivo",
+    message="el tipo de campaña seleccionado no está activo",
+)
+ERR_CRM_CAMPANA_NO_ENCONTRADA = AppError(
+    status=404,
+    code="campana_no_encontrada",
+    message="la campaña no existe",
+)
+ERR_CRM_CAMPANA_LEAD_NO_ENCONTRADO = AppError(
+    status=404,
+    code="asociacion_no_encontrada",
+    message="la asociación entre campaña y lead no existe",
+)
+ERR_CRM_CAMPANA_GASTO_NO_ENCONTRADO = AppError(
+    status=404,
+    code="gasto_no_encontrado",
+    message="el gasto de campaña no existe",
+)
+ERR_CRM_RANGO_FECHAS_INVALIDO = AppError(
+    status=400,
+    code="rango_fechas_invalido",
+    message="la fecha de finalización no puede ser anterior a la fecha de inicio",
+)
+ERR_CRM_MONEDA_REQUERIDA_PRESUPUESTO = AppError(
+    status=400,
+    code="moneda_requerida",
+    message="cuando se define un presupuesto debe indicarse moneda_id",
+)
+ERR_CRM_TRANSICION_ESTADO_INVALIDA = AppError(
+    status=409,
+    code="transicion_estado_invalida",
+    message="la transición de estado solicitada no está permitida",
+)
+ERR_CRM_CAMPANA_NO_HABILITADA = AppError(
+    status=409,
+    code="campana_no_habilitada",
+    message="la campaña no está habilitada para asociar leads (debe estar PROGRAMADA, ACTIVA o PAUSADA)",
+)
+ERR_CRM_CAMPANA_FINALIZADA = AppError(
+    status=409,
+    code="campana_finalizada",
+    message="no se permiten modificaciones en una campaña finalizada",
+)
+ERR_CRM_ASOCIACION_DUPLICADA = AppError(
+    status=409,
+    code="asociacion_duplicada",
+    message="el lead ya se encuentra asociado a esta campaña",
+)
+ERR_CRM_FIRST_TOUCH_DUPLICADO = AppError(
+    status=409,
+    code="first_touch_duplicado",
+    message="el lead ya tiene una campaña registrada con atribución first_touch",
+)
+ERR_CRM_MONEDA_INCOMPATIBLE = AppError(
+    status=422,
+    code="moneda_incompatible",
+    message="la moneda del gasto debe coincidir con la moneda configurada en la campaña",
+)
+
+# Errores de Terceros (paridad con backend/internal/terceros)
+ERR_TERCERO_NO_ENCONTRADO = AppError(
+    status=404,
+    code="tercero_no_encontrado",
+    message="el tercero no existe",
+)
+ERR_ROL_TERCERO_NO_ENCONTRADO = AppError(
+    status=404,
+    code="rol_tercero_no_encontrado",
+    message="el rol de tercero no existe",
+)
+ERR_ROL_TERCERO_SISTEMA = AppError(
+    status=409,
+    code="rol_sistema_protegido",
+    message="no se puede eliminar un rol base del sistema",
+)
+ERR_IDENTIFICACION_DUPLICADA = AppError(
+    status=409,
+    code="identificacion_duplicada",
+    message="ya existe un tercero activo con ese tipo y número de identificación en la empresa",
+)
+ERR_ROLES_TERCERO_INVALIDOS = AppError(
+    status=422,
+    code="roles_invalidos",
+    message="uno o más roles seleccionados no existen o están inactivos",
+)
+ERR_SOLO_ROL_CLIENTE = AppError(
+    status=403,
+    code="solo_rol_cliente",
+    message="el rol Gestor de ventas únicamente puede crear clientes o asignar el rol CLIENTE a terceros existentes",
+)
+
+# Errores de Productos (paridad con backend/internal/productos)
+ERR_ARTICULO_NO_ENCONTRADO = AppError(
+    status=404,
+    code="articulo_no_encontrado",
+    message="el artículo no existe",
+)
+ERR_TIPO_ARTICULO_INVALIDO = AppError(
+    status=422,
+    code="tipo_articulo_invalido",
+    message="el tipo de artículo indicado no existe",
+)
+ERR_CODIGO_ARTICULO_DUPLICADO = AppError(
+    status=409,
+    code="codigo_duplicado",
+    message="ya existe un artículo activo con ese código en la empresa",
+)
+ERR_METODO_VALORACION_REQUERIDO = AppError(
+    status=400,
+    code="metodo_valoracion_requerido",
+    message="cuando control_inventario está activo debes seleccionar metodo_valoracion_id",
+)
+ERR_MODALIDAD_SERVICIO_REQUERIDA = AppError(
+    status=400,
+    code="modalidad_requerida",
+    message="para un servicio debes seleccionar modalidad_id",
+)
+ERR_CATALOGO_PRODUCTO_NO_ENCONTRADO = AppError(
+    status=404,
+    code="catalogo_no_encontrado",
+    message="el registro de catálogo no existe",
+)
+
+# Errores de Precios (paridad con backend/internal/precios)
+ERR_LISTA_PRECIO_NO_ENCONTRADA = AppError(
+    status=404,
+    code="lista_precio_no_encontrada",
+    message="la lista de precios no existe",
+)
+ERR_DETALLE_PRECIO_NO_ENCONTRADO = AppError(
+    status=404,
+    code="detalle_precio_no_encontrado",
+    message="el detalle de precio no existe",
+)
+ERR_LISTA_PRECIO_DUPLICADA = AppError(
+    status=409,
+    code="nombre_duplicado",
+    message="ya existe una lista de precios activa con ese nombre en la empresa",
+)
+ERR_VIGENCIA_INVALIDA = AppError(
+    status=400,
+    code="vigencia_invalida",
+    message="vigencia_hasta debe ser mayor o igual a vigencia_desde",
+)
+
+# Errores de Inventario (paridad con backend/internal/inventario)
+ERR_UBICACION_NO_ENCONTRADA = AppError(
+    status=404,
+    code="ubicacion_no_encontrada",
+    message="la ubicación no existe",
+)
+ERR_DOCUMENTO_INV_NO_ENCONTRADO = AppError(
+    status=404,
+    code="documento_no_encontrado",
+    message="el movimiento de inventario no existe",
+)
+ERR_CODIGO_UBICACION_DUPLICADO = AppError(
+    status=409,
+    code="codigo_duplicado",
+    message="ya existe una ubicación activa con ese código en la empresa",
+)
+ERR_TIPO_MOV_INVALIDO = AppError(
+    status=422,
+    code="tipo_movimiento_invalido",
+    message="el tipo de movimiento indicado no existe o está inactivo",
+)
+ERR_TRASLADO_MISMA_UBICACION = AppError(
+    status=400,
+    code="ubicaciones_iguales",
+    message="en un traslado la ubicación de origen y destino deben ser diferentes",
+)

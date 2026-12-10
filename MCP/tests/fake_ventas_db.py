@@ -81,6 +81,16 @@ class _TransactionalFakeConnection:
     def rollback(self) -> None:
         self._db._restore(self._snap)
 
+    @contextmanager
+    def transaction(self):
+        snap = self._db._snapshot()
+        try:
+            yield self
+            self._snap = self._db._snapshot()
+        except Exception:
+            self._db._restore(snap)
+            raise
+
 
 class _FakeVentasCursor(_FakeCursor):
     def __init__(self, db: FakeVentasDB) -> None:

@@ -368,7 +368,7 @@ async def test_mcp_tools_rbac_y_aislamiento_por_sucursal() -> None:
     db = build_ventas_db()
     auth_svc = AuthService(db=db, jwt_secret=SECRET)
     store = SessionTokenStore()
-    mcp = create_mcp_server(auth_svc, db=db, session_store=store)
+    mcp = create_mcp_server(auth_svc, db=db, session_store=store, enable_write_tools=True)
 
     # 1. Admin crea ventas en sucursal 10 y sucursal 11
     await mcp.call_tool("auth_login", {"identificador": "admin", "password": "Secreta123!"})
@@ -450,7 +450,7 @@ async def test_mcp_tools_rbac_y_aislamiento_por_sucursal() -> None:
 async def test_http_streamable_ventas_tools_end_to_end() -> None:
     db = build_ventas_db()
     auth_svc = AuthService(db=db, jwt_secret=SECRET)
-    mcp = create_mcp_server(auth_svc, db=db)
+    mcp = create_mcp_server(auth_svc, db=db, enable_write_tools=True)
     app = create_http_app(mcp, auth_svc, stateless_http=True, json_response=True)
 
     base_headers = {

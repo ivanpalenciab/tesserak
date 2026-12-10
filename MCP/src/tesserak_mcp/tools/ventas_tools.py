@@ -61,8 +61,13 @@ def register_ventas_tools(
     auth_service: AuthService,
     ventas_service: VentasService,
     session_store: SessionTokenStore | None = None,
+    *,
+    enable_write_tools: bool = False,
 ) -> None:
-    """Registra las herramientas MCP de Ventas, Entregas y Métodos de Pago."""
+    """Registra las herramientas MCP de Ventas, Entregas y Métodos de Pago.
+
+    Por defecto (`enable_write_tools=False`) solo registra herramientas de lectura.
+    """
 
     async def _require_ventas_claims(*, delete: bool = False) -> Claims:
         claims = await anyio.to_thread.run_sync(
@@ -75,7 +80,7 @@ def register_ventas_tools(
         return claims
 
     # =====================================================================
-    # VENTAS
+    # HERRAMIENTAS DE LECTURA (siempre habilitadas)
     # =====================================================================
 
     @mcp.tool(
@@ -137,6 +142,90 @@ def register_ventas_tools(
             return resp
         except AppError as err:
             raise ToolError(f"[{err.code}] {err.message}") from err
+
+    @mcp.tool(
+        name="ventas_entregas_listar",
+        title="Listar entregas de ventas",
+        description=(
+            "Lista los registros de entrega y despacho de ventas con resumen de conteos por estado "
+            "(PENDIENTE, CONFIRMADO, EMPACANDO, LISTO_PARA_ENVIO, EN_CAMINO, ENTREGADO, "
+            "ENTREGA_PARCIAL, DEVUELTO, CANCELADO), respetando sucursales autorizadas."
+        ),
+    )
+    async def ventas_entregas_listar(
+        estado_entrega: str = "",
+        tipo_entrega: str = "",
+        venta_id: int = 0,
+        sucursal_id: int = 0,
+        q: str = "",
+        page: int = 1,
+        page_size: int = 20,
+    ) -> dict[str, Any]:
+        try:
+            claims = await _require_ventas_claims()
+            if sucursal_id > 0:
+                require_sucursal(claims, sucursal_id)
+            query = ListarEntregasQuery(
+                estado_entrega=estado_entrega,
+                tipo_entrega=tipo_entrega,
+                venta_id=venta_id,
+                sucursal_id=sucursal_id,
+                sucursal_ids_scope=claims.allowed_sucursal_ids(),
+                q=q,
+                page=page,
+                page_size=page_size,
+            )
+            return await anyio.to_thread.run_sync(
+                ventas_service.listar_entregas, claims.empresa_id, query
+            )
+        except AppError as err:
+            raise ToolError(f"[{err.code}] {err.message}") from err
+
+    @mcp.tool(
+        name="ventas_entregas_obtener",
+        title="Obtener detalle de una entrega",
+        description=(
+            "Obtiene una entrega por su ID incluyendo artículos de la venta asociada "
+            "y el historial cronológico completo de cambios de estado."
+        ),
+    )
+    async def ventas_entregas_obtener(entrega_id: int) -> dict[str, Any]:
+        try:
+            claims = await _require_ventas_claims()
+            resp = await anyio.to_thread.run_sync(
+                ventas_service.obtener_entrega, claims.empresa_id, entrega_id
+            )
+            require_sucursal(claims, int(resp["sucursal_id"]))
+            return resp
+        except AppError as err:
+            raise ToolError(f"[{err.code}] {err.message}") from err
+
+    @mcp.tool(
+        name="ventas_metodos_pago_listar",
+        title="Listar métodos de pago de la empresa",
+        description=(
+            "Devuelve los métodos de pago disponibles para la empresa autenticada "
+            "(por defecto solo los activos) para usar su ID al crear o actualizar ventas."
+        ),
+    )
+    async def ventas_metodos_pago_listar(solo_activos: bool = True) -> dict[str, Any]:
+        try:
+            claims = await _require_ventas_claims()
+            return await anyio.to_thread.run_sync(
+                lambda: ventas_service.listar_metodos_pago(
+                    claims.empresa_id,
+                    solo_activos=solo_activos,
+                )
+            )
+        except AppError as err:
+            raise ToolError(f"[{err.code}] {err.message}") from err
+
+    if not enable_write_tools:
+        return
+
+    # =====================================================================
+    # HERRAMIENTAS DE ESCRITURA (habilitadas con MCP_ENABLE_WRITE_TOOLS=true)
+    # =====================================================================
 
     @mcp.tool(
         name="ventas_crear",
@@ -270,67 +359,6 @@ def register_ventas_tools(
         except AppError as err:
             raise ToolError(f"[{err.code}] {err.message}") from err
 
-    # =====================================================================
-    # ENTREGAS DE VENTAS
-    # =====================================================================
-
-    @mcp.tool(
-        name="ventas_entregas_listar",
-        title="Listar entregas de ventas",
-        description=(
-            "Lista los registros de entrega y despacho de ventas con resumen de conteos por estado "
-            "(PENDIENTE, CONFIRMADO, EMPACANDO, LISTO_PARA_ENVIO, EN_CAMINO, ENTREGADO, "
-            "ENTREGA_PARCIAL, DEVUELTO, CANCELADO), respetando sucursales autorizadas."
-        ),
-    )
-    async def ventas_entregas_listar(
-        estado_entrega: str = "",
-        tipo_entrega: str = "",
-        venta_id: int = 0,
-        sucursal_id: int = 0,
-        q: str = "",
-        page: int = 1,
-        page_size: int = 20,
-    ) -> dict[str, Any]:
-        try:
-            claims = await _require_ventas_claims()
-            if sucursal_id > 0:
-                require_sucursal(claims, sucursal_id)
-            query = ListarEntregasQuery(
-                estado_entrega=estado_entrega,
-                tipo_entrega=tipo_entrega,
-                venta_id=venta_id,
-                sucursal_id=sucursal_id,
-                sucursal_ids_scope=claims.allowed_sucursal_ids(),
-                q=q,
-                page=page,
-                page_size=page_size,
-            )
-            return await anyio.to_thread.run_sync(
-                ventas_service.listar_entregas, claims.empresa_id, query
-            )
-        except AppError as err:
-            raise ToolError(f"[{err.code}] {err.message}") from err
-
-    @mcp.tool(
-        name="ventas_entregas_obtener",
-        title="Obtener detalle de una entrega",
-        description=(
-            "Obtiene una entrega por su ID incluyendo artículos de la venta asociada "
-            "y el historial cronológico completo de cambios de estado."
-        ),
-    )
-    async def ventas_entregas_obtener(entrega_id: int) -> dict[str, Any]:
-        try:
-            claims = await _require_ventas_claims()
-            resp = await anyio.to_thread.run_sync(
-                ventas_service.obtener_entrega, claims.empresa_id, entrega_id
-            )
-            require_sucursal(claims, int(resp["sucursal_id"]))
-            return resp
-        except AppError as err:
-            raise ToolError(f"[{err.code}] {err.message}") from err
-
     @mcp.tool(
         name="ventas_entregas_crear",
         title="Crear registro de entrega",
@@ -455,30 +483,6 @@ def register_ventas_tools(
                 entrega_id,
                 claims.sub,
                 req,
-            )
-        except AppError as err:
-            raise ToolError(f"[{err.code}] {err.message}") from err
-
-    # =====================================================================
-    # AUXILIARES PARA VENTAS
-    # =====================================================================
-
-    @mcp.tool(
-        name="ventas_metodos_pago_listar",
-        title="Listar métodos de pago de la empresa",
-        description=(
-            "Devuelve los métodos de pago disponibles para la empresa autenticada "
-            "(por defecto solo los activos) para usar su ID al crear o actualizar ventas."
-        ),
-    )
-    async def ventas_metodos_pago_listar(solo_activos: bool = True) -> dict[str, Any]:
-        try:
-            claims = await _require_ventas_claims()
-            return await anyio.to_thread.run_sync(
-                lambda: ventas_service.listar_metodos_pago(
-                    claims.empresa_id,
-                    solo_activos=solo_activos,
-                )
             )
         except AppError as err:
             raise ToolError(f"[{err.code}] {err.message}") from err

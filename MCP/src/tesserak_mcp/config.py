@@ -23,6 +23,7 @@ class Config:
     mcp_port: int = 8090
     mcp_cors_origin: str = DEFAULT_CORS_ORIGIN
     mcp_access_token: str | None = None
+    enable_write_tools: bool = False
     db_pool_min_size: int = 1
     db_pool_max_size: int = 10
 
@@ -60,6 +61,14 @@ class Config:
             )
 
         access_token = os.getenv("MCP_ACCESS_TOKEN", "").strip() or None
+        enable_write = _get_env("MCP_ENABLE_WRITE_TOOLS", "false").lower() in {
+            "1",
+            "true",
+            "yes",
+            "si",
+            "sí",
+            "on",
+        }
 
         return cls(
             database_url=database_url,
@@ -69,6 +78,7 @@ class Config:
             mcp_port=int(_get_env("MCP_PORT", "8090")),
             mcp_cors_origin=_get_env("MCP_CORS_ORIGIN", DEFAULT_CORS_ORIGIN),
             mcp_access_token=access_token,
+            enable_write_tools=enable_write,
             db_pool_min_size=int(_get_env("DB_POOL_MIN_SIZE", "1")),
             db_pool_max_size=int(_get_env("DB_POOL_MAX_SIZE", "10")),
         )

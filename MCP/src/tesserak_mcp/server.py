@@ -21,9 +21,19 @@ from tesserak_mcp.auth.context import SessionTokenStore
 from tesserak_mcp.auth.middleware import BearerAuthCORSMiddleware
 from tesserak_mcp.auth.service import AuthService, DatabaseProvider, LoginRequest
 from tesserak_mcp.config import Config
+from tesserak_mcp.crm.service import CRMService
 from tesserak_mcp.db import Database
 from tesserak_mcp.errors import AppError
+from tesserak_mcp.inventario.service import InventarioService
+from tesserak_mcp.precios.service import PreciosService
+from tesserak_mcp.productos.service import ProductosService
+from tesserak_mcp.terceros.service import TercerosService
 from tesserak_mcp.tools.auth_tools import register_auth_tools
+from tesserak_mcp.tools.crm_tools import register_crm_tools
+from tesserak_mcp.tools.inventario_tools import register_inventario_tools
+from tesserak_mcp.tools.precios_tools import register_precios_tools
+from tesserak_mcp.tools.productos_tools import register_productos_tools
+from tesserak_mcp.tools.terceros_tools import register_terceros_tools
 from tesserak_mcp.tools.ventas_tools import register_ventas_tools
 from tesserak_mcp.ventas.service import VentasService
 
@@ -36,8 +46,19 @@ def create_mcp_server(
     db: DatabaseProvider | None = None,
     session_store: SessionTokenStore | None = None,
     ventas_service: VentasService | None = None,
+    crm_service: CRMService | None = None,
+    terceros_service: TercerosService | None = None,
+    productos_service: ProductosService | None = None,
+    precios_service: PreciosService | None = None,
+    inventario_service: InventarioService | None = None,
+    enable_write_tools: bool = False,
 ) -> MCPServer:
-    """Construye la instancia MCPServer con rutas HTTP de salud/login y herramientas MCP."""
+    """Construye la instancia MCPServer con rutas HTTP de salud/login y herramientas MCP.
+
+    Por defecto ``enable_write_tools=False`` expone únicamente herramientas de lectura
+    (y las de sesión de autenticación), manteniendo todos los CRUD de escritura listos
+    para habilitarse cuando ``MCP_ENABLE_WRITE_TOOLS=true`` o ``--enable-write-tools``.
+    """
     mcp = MCPServer(
         name="Tesserak MCP",
         title="Tesserak MCP Server",
@@ -57,6 +78,63 @@ def create_mcp_server(
             auth_service,
             resolved_ventas_svc,
             session_store=session_store,
+            enable_write_tools=enable_write_tools,
+        )
+
+    resolved_crm_svc = crm_service or (
+        CRMService(db, ventas_service=resolved_ventas_svc) if db is not None else None
+    )
+    if resolved_crm_svc is not None:
+        register_crm_tools(
+            mcp,
+            auth_service,
+            resolved_crm_svc,
+            session_store=session_store,
+            enable_write_tools=enable_write_tools,
+        )
+
+    resolved_terceros_svc = terceros_service or (TercerosService(db) if db is not None else None)
+    if resolved_terceros_svc is not None:
+        register_terceros_tools(
+            mcp,
+            auth_service,
+            resolved_terceros_svc,
+            session_store=session_store,
+            enable_write_tools=enable_write_tools,
+        )
+
+    resolved_productos_svc = productos_service or (
+        ProductosService(db) if db is not None else None
+    )
+    if resolved_productos_svc is not None:
+        register_productos_tools(
+            mcp,
+            auth_service,
+            resolved_productos_svc,
+            session_store=session_store,
+            enable_write_tools=enable_write_tools,
+        )
+
+    resolved_precios_svc = precios_service or (PreciosService(db) if db is not None else None)
+    if resolved_precios_svc is not None:
+        register_precios_tools(
+            mcp,
+            auth_service,
+            resolved_precios_svc,
+            session_store=session_store,
+            enable_write_tools=enable_write_tools,
+        )
+
+    resolved_inventario_svc = inventario_service or (
+        InventarioService(db) if db is not None else None
+    )
+    if resolved_inventario_svc is not None:
+        register_inventario_tools(
+            mcp,
+            auth_service,
+            resolved_inventario_svc,
+            session_store=session_store,
+            enable_write_tools=enable_write_tools,
         )
 
     @mcp.custom_route("/health", methods=["GET"])
@@ -180,6 +258,15 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Puerto de escucha en modo streamable-http (por defecto MCP_PORT).",
     )
+    parser.add_argument(
+        "--enable-write-tools",
+        action="store_true",
+        default=False,
+        help=(
+            "Habilita las herramientas de escritura (crear/actualizar/eliminar). "
+            "Por defecto el servidor arranca en modo solo lectura (MCP_ENABLE_WRITE_TOOLS=false)."
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -191,6 +278,8 @@ def main(argv: list[str] | None = None) -> None:
     transport = args.transport or cfg.mcp_transport
     host = args.host or cfg.mcp_host
     port = args.port or cfg.mcp_port
+    enable_write_tools = bool(args.enable_write_tools or cfg.enable_write_tools)
+    modo_label = "lectura y escritura" if enable_write_tools else "solo lectura"
 
     # En modo stdio los logs SIEMPRE deben ir a stderr para no corromper JSON-RPC en stdout
     logging.basicConfig(
@@ -209,19 +298,34 @@ def main(argv: list[str] | None = None) -> None:
     try:
         if transport == "stdio":
             session_store = SessionTokenStore(initial_token=cfg.mcp_access_token)
-            mcp = create_mcp_server(auth_service, db=db, session_store=session_store)
-            logger.info("Iniciando Tesserak MCP en modo stdio")
+            mcp = create_mcp_server(
+                auth_service,
+                db=db,
+                session_store=session_store,
+                enable_write_tools=enable_write_tools,
+            )
+            logger.info("Iniciando Tesserak MCP en modo stdio (%s)", modo_label)
             mcp.run(transport="stdio")
         else:
             # En HTTP no se comparte SessionTokenStore global: cada request usa su Bearer JWT
-            mcp = create_mcp_server(auth_service, db=db, session_store=None)
+            mcp = create_mcp_server(
+                auth_service,
+                db=db,
+                session_store=None,
+                enable_write_tools=enable_write_tools,
+            )
             app = create_http_app(
                 mcp,
                 auth_service,
                 cors_origin=cfg.mcp_cors_origin,
                 host=host,
             )
-            logger.info("Iniciando Tesserak MCP en Streamable HTTP http://%s:%d/mcp", host, port)
+            logger.info(
+                "Iniciando Tesserak MCP en Streamable HTTP http://%s:%d/mcp (%s)",
+                host,
+                port,
+                modo_label,
+            )
             uvicorn.run(app, host=host, port=port)
     finally:
         db.close()
