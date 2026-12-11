@@ -528,3 +528,218 @@ ERR_TRASLADO_MISMA_UBICACION = AppError(
     code="ubicaciones_iguales",
     message="en un traslado la ubicación de origen y destino deben ser diferentes",
 )
+
+# Errores de Compras (paridad con backend/internal/compras)
+ERR_COMPRA_NO_ENCONTRADA = AppError(
+    status=404,
+    code="compra_no_encontrada",
+    message="la compra no existe",
+)
+ERR_COMPRA_CONSECUTIVO_DUPLICADO = AppError(
+    status=409,
+    code="consecutivo_duplicado",
+    message="ya existe una compra activa con ese consecutivo en la empresa",
+)
+ERR_COMPRA_FECHAS_INVALIDAS = AppError(
+    status=400,
+    code="fechas_invalidas",
+    message="fecha_vencimiento debe ser mayor o igual a fecha_compra",
+)
+
+# Errores de Lealtad (paridad con backend/internal/lealtad)
+ERR_LEALTAD_PROGRAMA_NO_ENCONTRADO = AppError(
+    status=404,
+    code="programa_no_encontrado",
+    message="el plan de lealtad no existe",
+)
+ERR_LEALTAD_ADHESION_NO_ENCONTRADA = AppError(
+    status=404,
+    code="adhesion_no_encontrada",
+    message="la empresa no se encuentra adherida a este plan de lealtad",
+)
+ERR_LEALTAD_CODIGO_DUPLICADO = AppError(
+    status=409,
+    code="codigo_duplicado",
+    message="ya existe un plan de lealtad activo con ese código",
+)
+ERR_LEALTAD_PLAN_SISTEMA_PROTEGIDO = AppError(
+    status=409,
+    code="plan_sistema_protegido",
+    message="el plan de lealtad por defecto del sistema no puede eliminarse ni cambiar de código",
+)
+ERR_LEALTAD_SIN_PERMISO_GLOBAL = AppError(
+    status=403,
+    code="solo_admin_plan_global",
+    message="solo el administrador designado del plan global (ipalenciab) puede administrar este plan",
+)
+ERR_LEALTAD_SIN_PERMISO_EMPRESA = AppError(
+    status=403,
+    code="sin_permiso_plan",
+    message="solo un administrador de la empresa propietaria puede modificar o eliminar este plan",
+)
+ERR_LEALTAD_MONEDA_INVALIDA = AppError(
+    status=400,
+    code="moneda_invalida",
+    message="la moneda de referencia indicada no existe",
+)
+ERR_LEALTAD_VIGENCIA_INVALIDA = AppError(
+    status=400,
+    code="vigencia_invalida",
+    message="la fecha de fin debe ser igual o posterior a la fecha de inicio",
+)
+ERR_LEALTAD_PLAN_NO_DISPONIBLE = AppError(
+    status=409,
+    code="plan_no_disponible",
+    message="solo es posible adherirse u operar en planes de lealtad en estado ACTIVO",
+)
+ERR_LEALTAD_ADHESION_NO_PERMITIDA = AppError(
+    status=403,
+    code="adhesion_no_permitida",
+    message="este plan es de alcance LOCAL y solo permite la adhesión de su empresa propietaria",
+)
+ERR_LEALTAD_REGLA_NO_ENCONTRADA = AppError(
+    status=404,
+    code="regla_no_encontrada",
+    message="la regla de lealtad no existe",
+)
+ERR_LEALTAD_SIN_PERMISO_REGLA = AppError(
+    status=403,
+    code="sin_permiso_regla",
+    message="no tiene permisos para administrar esta regla de lealtad",
+)
+ERR_LEALTAD_REQUIERE_ADHESION = AppError(
+    status=403,
+    code="requiere_adhesion",
+    message="tu empresa debe estar adherida activamente a este plan para crear reglas propias",
+)
+ERR_LEALTAD_CUENTA_NO_ENCONTRADA = AppError(
+    status=404,
+    code="cuenta_no_encontrada",
+    message="la cuenta de lealtad no existe o no pertenece a un plan adherido",
+)
+ERR_LEALTAD_CUENTA_DUPLICADA = AppError(
+    status=409,
+    code="cuenta_duplicada",
+    message="el miembro ya tiene una cuenta registrada en este plan de lealtad",
+)
+ERR_LEALTAD_PAIS_INVALIDO = AppError(
+    status=400,
+    code="pais_invalido",
+    message="el país indicado no existe",
+)
+ERR_LEALTAD_EMPRESA_NO_ADHERIDA = AppError(
+    status=403,
+    code="empresa_no_adherida",
+    message="tu empresa no está adherida activamente a este plan de lealtad",
+)
+ERR_LEALTAD_CUENTA_INACTIVA = AppError(
+    status=409,
+    code="cuenta_inactiva",
+    message="la cuenta de lealtad no está en estado ACTIVA",
+)
+ERR_LEALTAD_ACUMULACION_NO_PERMITIDA = AppError(
+    status=403,
+    code="acumulacion_no_permitida",
+    message="la adhesión de tu empresa en este plan no permite acumular puntos",
+)
+ERR_LEALTAD_SIN_REGLA_APLICABLE = AppError(
+    status=422,
+    code="sin_regla_aplicable",
+    message="ninguna regla de acumulación activa otorga puntos para el monto indicado",
+)
+
+# Errores de Empresas, Sucursales y Métodos de Pago (paridad con backend/internal/empresas)
+ERR_EMPRESA_NO_ENCONTRADA = AppError(
+    status=404,
+    code="empresa_no_encontrada",
+    message="la empresa no existe",
+)
+ERR_IDENTIFICADOR_FISCAL_DUPLICADO = AppError(
+    status=409,
+    code="identificador_fiscal_duplicado",
+    message="ya existe una empresa con ese identificador fiscal",
+)
+ERR_SUCURSAL_NO_ENCONTRADA = AppError(
+    status=404,
+    code="sucursal_no_encontrada",
+    message="la sucursal no existe",
+)
+ERR_ULTIMA_SUCURSAL = AppError(
+    status=422,
+    code="ultima_sucursal",
+    message="no se puede eliminar la única sucursal de la empresa",
+)
+ERR_CIUDAD_INVALIDA = AppError(
+    status=422,
+    code="ciudad_invalida",
+    message="la ciudad indicada no existe",
+)
+ERR_METODO_PAGO_NO_ENCONTRADO = AppError(
+    status=404,
+    code="metodo_pago_no_encontrado",
+    message="el método de pago no existe en la empresa",
+)
+ERR_METODO_PAGO_DUPLICADO = AppError(
+    status=409,
+    code="metodo_pago_duplicado",
+    message="ya existe un método de pago activo con ese nombre en la empresa",
+)
+ERR_METODO_PAGO_DEFECTO = AppError(
+    status=409,
+    code="metodo_pago_defecto",
+    message="no se puede eliminar el método de pago por defecto (Efectivo)",
+)
+
+# Errores de Usuarios (paridad con backend/internal/usuarios)
+ERR_USUARIO_NO_ENCONTRADO = AppError(
+    status=404,
+    code="usuario_no_encontrado",
+    message="el usuario no existe",
+)
+ERR_SUCURSAL_REQUERIDA = AppError(
+    status=400,
+    code="sucursal_requerida",
+    message="los usuarios no administradores deben tener al menos una sucursal asignada",
+)
+ERR_ROL_SISTEMA_NO_ENCONTRADO = AppError(
+    status=422,
+    code="rol_no_encontrado",
+    message="el rol de sistema indicado no existe o está inactivo",
+)
+ERR_SUCURSAL_OTRA_EMPRESA = AppError(
+    status=422,
+    code="sucursal_otra_empresa",
+    message="todas las sucursales deben pertenecer a la misma empresa",
+)
+ERR_EMAIL_DUPLICADO = AppError(
+    status=409,
+    code="email_duplicado",
+    message="ya existe un usuario con ese email en la empresa",
+)
+ERR_USERNAME_DUPLICADO = AppError(
+    status=409,
+    code="nombre_usuario_duplicado",
+    message="ya existe un usuario con ese nombre de usuario en la empresa",
+)
+ERR_PASSWORD_ACTUAL_REQUERIDA = AppError(
+    status=400,
+    code="password_actual_requerida",
+    message="debe ingresar su contraseña actual para establecer una nueva",
+)
+ERR_PASSWORD_ACTUAL_INCORRECTA = AppError(
+    status=422,
+    code="password_actual_incorrecta",
+    message="la contraseña actual es incorrecta",
+)
+
+# Errores de Consecutivos (paridad con backend/internal/consecutivos)
+ERR_TIPO_DOCUMENTO_DUPLICADO = AppError(
+    status=409,
+    code="tipo_documento_duplicado",
+    message="ya existe un tipo de documento con ese código",
+)
+ERR_SECUENCIA_DUPLICADA = AppError(
+    status=409,
+    code="secuencia_duplicada",
+    message="la empresa ya tiene una secuencia configurada para ese tipo de documento",
+)

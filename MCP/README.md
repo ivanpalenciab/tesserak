@@ -108,6 +108,43 @@ $env:PYTHONPATH="src"
 | **Lectura** (activas) | `inventario_sucursales_listar`, `inventario_tipos_movimiento_listar`, `inventario_ubicaciones_listar`, `inventario_ubicaciones_obtener`, `inventario_stock_listar`, `inventario_movimientos_listar`, `inventario_movimientos_obtener` | Cualquier usuario autenticado + aislamiento por sucursal |
 | **Escritura** (`MCP_ENABLE_WRITE_TOOLS=true`) | `inventario_ubicaciones_crear`, `inventario_ubicaciones_actualizar`, `inventario_ubicaciones_eliminar`, `inventario_movimientos_crear` | `can_manage_operacion` + aislamiento por sucursal |
 
+### Compras
+
+| Modo | Tools | Permiso requerido |
+|---|---|---|
+| **Lectura** (activas) | `compras_listar`, `compras_obtener` | `can_access_compras` + aislamiento por sucursal |
+| **Escritura** (`MCP_ENABLE_WRITE_TOOLS=true`) | `compras_crear`, `compras_actualizar`, `compras_eliminar` | `can_access_compras` (`can_delete_compras` para eliminar; bloqueado para `GESTOR_COMPRAS`) + aislamiento por sucursal; entrada automática idempotente `ENTRADA_COMPRA` a inventario |
+
+### Lealtad (Programas, Reglas, Miembros, Cuentas, Puntos y Conciliación)
+
+| Modo | Tools | Permiso requerido |
+|---|---|---|
+| **Lectura** (activas) | `lealtad_monedas_listar`, `lealtad_programas_listar`, `lealtad_programas_obtener`, `lealtad_programas_empresas_listar`, `lealtad_reglas_listar`, `lealtad_conciliacion_obtener` | `ADMINISTRADOR` (planes `GLOBAL` restringidos al admin global para gestión) |
+| **Lectura Ventas** (activas) | `lealtad_programas_operacion_listar`, `lealtad_cuenta_cliente_consultar` | `can_access_ventas` |
+| **Lectura Operación** (activas) | `lealtad_paises_listar`, `lealtad_clientes_disponibles_listar`, `lealtad_miembros_buscar`, `lealtad_cuentas_listar`, `lealtad_cuentas_transacciones_listar` | `can_manage_operacion` |
+| **Escritura** (`MCP_ENABLE_WRITE_TOOLS=true`) | `lealtad_programas_crear`, `lealtad_programas_actualizar`, `lealtad_programas_eliminar`, `lealtad_programas_adhesion_gestionar`, `lealtad_reglas_crear`, `lealtad_reglas_actualizar`, `lealtad_reglas_eliminar`, `lealtad_vencimientos_procesar` (`ADMINISTRADOR`); `lealtad_miembros_registrar`, `lealtad_miembros_inscribir_desde_tercero`, `lealtad_miembros_actualizar`, `lealtad_cuentas_abrir`, `lealtad_cuentas_actualizar_estado`, `lealtad_cuentas_acumular`, `lealtad_cuentas_redimir` (`can_manage_operacion`) | Mismas reglas de adhesión, saldo y vencimientos que el backend Go |
+
+### Empresas, Sucursales y Métodos de Pago
+
+| Modo | Tools | Permiso requerido |
+|---|---|---|
+| **Lectura** (activas) | `empresa_obtener`, `empresa_sucursales_listar`, `empresa_metodos_pago_listar` | Cualquier usuario autenticado (`empresa_sucursales_listar` acotado por sucursal si no es `ADMINISTRADOR`) |
+| **Escritura** (`MCP_ENABLE_WRITE_TOOLS=true`) | `empresa_actualizar`, `empresa_sucursales_crear`, `empresa_sucursales_actualizar`, `empresa_sucursales_eliminar`, `empresa_metodos_pago_crear`, `empresa_metodos_pago_actualizar`, `empresa_metodos_pago_eliminar` | `ADMINISTRADOR` (crea `BOD-<id>` automático al crear sucursal; protege última sucursal y método de pago `es_defecto`) |
+
+### Usuarios, Roles de Sistema y Perfil
+
+| Modo | Tools | Permiso requerido |
+|---|---|---|
+| **Lectura** (activas) | `usuarios_roles_listar`, `usuarios_sucursales_listar`, `usuarios_mi_perfil_obtener`, `usuarios_listar`, `usuarios_obtener` | Cualquier usuario autenticado (con aislamiento por empresa/sucursal y exclusión de rol `ADMINISTRADOR` para no-admins) |
+| **Escritura** (`MCP_ENABLE_WRITE_TOOLS=true`) | `usuarios_mi_perfil_actualizar` (usuario propio con verificación bcrypt de `password_actual`), `usuarios_regenerar_key` (propio o `ADMINISTRADOR`), `usuarios_crear`, `usuarios_actualizar`, `usuarios_eliminar` | `ADMINISTRADOR` o `ADMINISTRADOR_SUCURSAL` (acotado a sus sucursales y sin poder gestionar ni asignar el rol `ADMINISTRADOR`) |
+
+### Consecutivos (Tipos de Documento y Secuencias)
+
+| Modo | Tools | Permiso requerido |
+|---|---|---|
+| **Lectura** (activas) | `consecutivos_tipos_listar`, `consecutivos_secuencias_listar` (con `vista_previa` formateada) | `ADMINISTRADOR` |
+| **Escritura** (`MCP_ENABLE_WRITE_TOOLS=true`) | `consecutivos_tipos_crear`, `consecutivos_secuencias_crear`, `consecutivos_secuencias_actualizar` | `ADMINISTRADOR` |
+
 ## Pruebas
 
 ```powershell

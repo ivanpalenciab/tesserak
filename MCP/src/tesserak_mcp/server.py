@@ -20,21 +20,31 @@ from tesserak_mcp import __version__
 from tesserak_mcp.auth.context import SessionTokenStore
 from tesserak_mcp.auth.middleware import BearerAuthCORSMiddleware
 from tesserak_mcp.auth.service import AuthService, DatabaseProvider, LoginRequest
+from tesserak_mcp.compras.service import ComprasService
 from tesserak_mcp.config import Config
+from tesserak_mcp.consecutivos.service import ConsecutivosService
 from tesserak_mcp.crm.service import CRMService
 from tesserak_mcp.db import Database
+from tesserak_mcp.empresas.service import EmpresasService
 from tesserak_mcp.errors import AppError
 from tesserak_mcp.inventario.service import InventarioService
+from tesserak_mcp.lealtad.service import LealtadService
 from tesserak_mcp.precios.service import PreciosService
 from tesserak_mcp.productos.service import ProductosService
 from tesserak_mcp.terceros.service import TercerosService
 from tesserak_mcp.tools.auth_tools import register_auth_tools
+from tesserak_mcp.tools.compras_tools import register_compras_tools
+from tesserak_mcp.tools.consecutivos_tools import register_consecutivos_tools
 from tesserak_mcp.tools.crm_tools import register_crm_tools
+from tesserak_mcp.tools.empresas_tools import register_empresas_tools
 from tesserak_mcp.tools.inventario_tools import register_inventario_tools
+from tesserak_mcp.tools.lealtad_tools import register_lealtad_tools
 from tesserak_mcp.tools.precios_tools import register_precios_tools
 from tesserak_mcp.tools.productos_tools import register_productos_tools
 from tesserak_mcp.tools.terceros_tools import register_terceros_tools
+from tesserak_mcp.tools.usuarios_tools import register_usuarios_tools
 from tesserak_mcp.tools.ventas_tools import register_ventas_tools
+from tesserak_mcp.usuarios.service import UsuariosService
 from tesserak_mcp.ventas.service import VentasService
 
 logger = logging.getLogger("tesserak_mcp")
@@ -51,6 +61,11 @@ def create_mcp_server(
     productos_service: ProductosService | None = None,
     precios_service: PreciosService | None = None,
     inventario_service: InventarioService | None = None,
+    compras_service: ComprasService | None = None,
+    lealtad_service: LealtadService | None = None,
+    empresas_service: EmpresasService | None = None,
+    usuarios_service: UsuariosService | None = None,
+    consecutivos_service: ConsecutivosService | None = None,
     enable_write_tools: bool = False,
 ) -> MCPServer:
     """Construye la instancia MCPServer con rutas HTTP de salud/login y herramientas MCP.
@@ -133,6 +148,58 @@ def create_mcp_server(
             mcp,
             auth_service,
             resolved_inventario_svc,
+            session_store=session_store,
+            enable_write_tools=enable_write_tools,
+        )
+
+    resolved_compras_svc = compras_service or (ComprasService(db) if db is not None else None)
+    if resolved_compras_svc is not None:
+        register_compras_tools(
+            mcp,
+            auth_service,
+            resolved_compras_svc,
+            session_store=session_store,
+            enable_write_tools=enable_write_tools,
+        )
+
+    resolved_lealtad_svc = lealtad_service or (LealtadService(db) if db is not None else None)
+    if resolved_lealtad_svc is not None:
+        register_lealtad_tools(
+            mcp,
+            auth_service,
+            resolved_lealtad_svc,
+            session_store=session_store,
+            enable_write_tools=enable_write_tools,
+        )
+
+    resolved_empresas_svc = empresas_service or (EmpresasService(db) if db is not None else None)
+    if resolved_empresas_svc is not None:
+        register_empresas_tools(
+            mcp,
+            auth_service,
+            resolved_empresas_svc,
+            session_store=session_store,
+            enable_write_tools=enable_write_tools,
+        )
+
+    resolved_usuarios_svc = usuarios_service or (UsuariosService(db) if db is not None else None)
+    if resolved_usuarios_svc is not None:
+        register_usuarios_tools(
+            mcp,
+            auth_service,
+            resolved_usuarios_svc,
+            session_store=session_store,
+            enable_write_tools=enable_write_tools,
+        )
+
+    resolved_consecutivos_svc = consecutivos_service or (
+        ConsecutivosService(db) if db is not None else None
+    )
+    if resolved_consecutivos_svc is not None:
+        register_consecutivos_tools(
+            mcp,
+            auth_service,
+            resolved_consecutivos_svc,
             session_store=session_store,
             enable_write_tools=enable_write_tools,
         )

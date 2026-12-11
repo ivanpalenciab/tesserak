@@ -128,6 +128,36 @@ async def test_default_server_exposes_only_read_and_auth_tools() -> None:
                 "inventario_stock_listar",
                 "inventario_movimientos_listar",
                 "inventario_movimientos_obtener",
+                # Compras lectura
+                "compras_listar",
+                "compras_obtener",
+                # Lealtad lectura (3 niveles RBAC)
+                "lealtad_monedas_listar",
+                "lealtad_programas_listar",
+                "lealtad_programas_obtener",
+                "lealtad_programas_empresas_listar",
+                "lealtad_reglas_listar",
+                "lealtad_conciliacion_obtener",
+                "lealtad_programas_operacion_listar",
+                "lealtad_cuenta_cliente_consultar",
+                "lealtad_paises_listar",
+                "lealtad_clientes_disponibles_listar",
+                "lealtad_miembros_buscar",
+                "lealtad_cuentas_listar",
+                "lealtad_cuentas_transacciones_listar",
+                # Empresas lectura
+                "empresa_obtener",
+                "empresa_sucursales_listar",
+                "empresa_metodos_pago_listar",
+                # Usuarios lectura
+                "usuarios_roles_listar",
+                "usuarios_sucursales_listar",
+                "usuarios_mi_perfil_obtener",
+                "usuarios_listar",
+                "usuarios_obtener",
+                # Consecutivos lectura
+                "consecutivos_tipos_listar",
+                "consecutivos_secuencias_listar",
             }
             assert tool_names == expected_read_tools
 
@@ -139,6 +169,18 @@ async def test_default_server_exposes_only_read_and_auth_tools() -> None:
                 "productos_crear",
                 "precios_listas_crear",
                 "inventario_movimientos_crear",
+                "compras_crear",
+                "compras_actualizar",
+                "compras_eliminar",
+                "lealtad_programas_crear",
+                "lealtad_reglas_crear",
+                "lealtad_cuentas_acumular",
+                "lealtad_cuentas_redimir",
+                "empresa_actualizar",
+                "empresa_sucursales_crear",
+                "usuarios_crear",
+                "usuarios_mi_perfil_actualizar",
+                "consecutivos_secuencias_crear",
             }
             assert tool_names.isdisjoint(write_sample)
 

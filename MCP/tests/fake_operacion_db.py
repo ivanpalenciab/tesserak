@@ -38,6 +38,8 @@ class FakeOperacionDB(FakeCRMDB):
     categorias_producto: list[dict[str, Any]] = field(default_factory=list)
     marcas: list[dict[str, Any]] = field(default_factory=list)
     servicios: list[dict[str, Any]] = field(default_factory=list)
+    com_compras: list[dict[str, Any]] = field(default_factory=list)
+    com_compras_detalle: list[dict[str, Any]] = field(default_factory=list)
 
     @contextmanager
     def connection(self):
@@ -426,6 +428,22 @@ class _FakeOperacionCursor(_FakeCRMCursor):
                 return
 
         if "from articulos a join tipos_articulo ta" in q:
+            if "coalesce(pr.control_inventario, true) = true" in q:
+                eid, aid_list = params
+                id_set = set(aid_list)
+                ta_map_inv = {t["id"]: t["codigo"] for t in self._odb.tipos_articulo}
+                pr_map_inv = {p["articulo_id"]: p for p in self._odb.productos}
+                self._rows = [
+                    {"id": a["id"]}
+                    for a in self._odb.articulos
+                    if a["empresa_id"] == eid
+                    and a.get("deleted_at") is None
+                    and a["id"] in id_set
+                    and str(ta_map_inv.get(a["tipo_articulo_id"], "")).upper() == "PRODUCTO"
+                    and bool(pr_map_inv.get(a["id"], {}).get("control_inventario", True))
+                ]
+                return
+
             ta_map = {t["id"]: t for t in self._odb.tipos_articulo}
             um_map = {u["id"]: u for u in self._odb.unidades_medida}
             cat_map = {c["id"]: c for c in self._odb.categorias_producto}
@@ -868,6 +886,18 @@ class _FakeOperacionCursor(_FakeCRMCursor):
             return
 
         if "from inv_tipos_movimiento" in q and q.startswith("select"):
+            if "where codigo = %s and activo = true" in q:
+                (cod,) = params
+                row = next(
+                    (
+                        t
+                        for t in self._odb.inv_tipos_movimiento
+                        if t["codigo"].upper() == cod.upper() and t.get("activo", True)
+                    ),
+                    None,
+                )
+                self._rows = [dict(row)] if row else []
+                return
             if "where id = %s and activo = true" in q:
                 (tid,) = params
                 row = next(
@@ -894,6 +924,256 @@ class _FakeOperacionCursor(_FakeCRMCursor):
                 and u["id"] in uid_set
             )
             self._rows = [{"total": cnt}]
+            return
+
+        if "select id from inv_ubicaciones where empresa_id = %s and sucursal_id = %s and activo = true" in q:
+            eid, sid = params
+            rows = sorted(
+                [
+                    u
+                    for u in self._odb.inv_ubicaciones
+                    if u["empresa_id"] == eid
+                    and u["sucursal_id"] == sid
+                    and u.get("activo", True)
+                    and u.get("deleted_at") is None
+                ],
+                key=lambda u: u["id"],
+            )
+            self._rows = [{"id": rows[0]["id"]}] if rows else []
+            return
+
+        if "select id from inv_ubicaciones where empresa_id = %s and activo = true" in q:
+            (eid,) = params
+            rows = sorted(
+                [
+                    u
+                    for u in self._odb.inv_ubicaciones
+                    if u["empresa_id"] == eid
+                    and u.get("activo", True)
+                    and u.get("deleted_at") is None
+                ],
+                key=lambda u: u["id"],
+            )
+            self._rows = [{"id": rows[0]["id"]}] if rows else []
+            return
+
+        if "select count(*) as total from inv_documentos where empresa_id = %s and documento_origen_tipo = %s" in q:
+            eid, orig_tipo, orig_id = params
+            cnt = sum(
+                1
+                for d in self._odb.inv_documentos
+                if d["empresa_id"] == eid
+                and d.get("documento_origen_tipo") == orig_tipo
+                and d.get("documento_origen_id") == orig_id
+            )
+            self._rows = [{"total": cnt}]
+            return
+
+        # =====================================================================
+        # COMPRAS (com_compras & com_compras_detalle)
+        # =====================================================================
+        if "from com_compras c" in q and q.startswith("select"):
+            suc_map = {s["id"]: s for s in self._odb.sucursales}
+            mon_map = {m["id"]: m for m in self._odb.monedas}
+            us_map = {u["id"]: u for u in self._odb.usuarios}
+
+            def enrich_comp(c: dict[str, Any]) -> dict[str, Any]:
+                s = suc_map.get(c["sucursal_id"], {})
+                m = mon_map.get(c.get("moneda_id"), {})
+                u = us_map.get(c["usuario_id"], {})
+                out = dict(c)
+                out["sucursal_nombre"] = s.get("nombre")
+                out["moneda_codigo"] = m.get("codigo_iso")
+                out["moneda_simbolo"] = m.get("simbolo")
+                out["usuario_nombres"] = u.get("nombres")
+                out["usuario_apellidos"] = u.get("apellidos")
+                return out
+
+            if "where c.empresa_id = %s and c.id = %s and c.deleted_at is null" in q:
+                eid, cid = params
+                row = next(
+                    (
+                        c
+                        for c in self._odb.com_compras
+                        if c["empresa_id"] == eid and c["id"] == cid and c.get("deleted_at") is None
+                    ),
+                    None,
+                )
+                self._rows = [enrich_comp(row)] if row else []
+                return
+
+            is_count = "count(*) as total" in q
+            idx = 0
+            eid = params[idx]
+            idx += 1
+            rows = [
+                c
+                for c in self._odb.com_compras
+                if c["empresa_id"] == eid and c.get("deleted_at") is None
+            ]
+            if "c.sucursal_id = %s" in q:
+                v = params[idx]
+                idx += 1
+                rows = [c for c in rows if c["sucursal_id"] == v]
+            if "c.sucursal_id = any(%s)" in q:
+                allowed = set(params[idx])
+                idx += 1
+                rows = [c for c in rows if c["sucursal_id"] in allowed]
+            if "c.estado = %s" in q:
+                v = params[idx]
+                idx += 1
+                rows = [c for c in rows if c["estado"] == v]
+            if "c.moneda_id = %s" in q:
+                v = params[idx]
+                idx += 1
+                rows = [c for c in rows if c.get("moneda_id") == v]
+            if "c.fecha_compra >= %s" in q:
+                dt = params[idx]
+                idx += 1
+                rows = [c for c in rows if c["fecha_compra"] >= dt]
+            if "c.fecha_compra < %s" in q:
+                dt = params[idx]
+                idx += 1
+                rows = [c for c in rows if c["fecha_compra"] < dt]
+            if "c.consecutivo ilike %s" in q:
+                pat = params[idx]
+                idx += 4
+                rows = [
+                    c
+                    for c in rows
+                    if _match_ilike(c.get("consecutivo"), pat)
+                    or _match_ilike(c.get("numero_factura_proveedor"), pat)
+                    or _match_ilike(c.get("proveedor_nombre"), pat)
+                    or _match_ilike(c.get("observaciones"), pat)
+                ]
+            if is_count:
+                self._rows = [{"total": len(rows)}]
+                return
+            limit, offset = params[idx], params[idx + 1]
+            rows.sort(key=lambda c: (c["fecha_compra"], c["id"]), reverse=True)
+            self._rows = [enrich_comp(c) for c in rows[offset : offset + limit]]
+            return
+
+        if "from com_compras_detalle d" in q and q.startswith("select"):
+            (cid,) = params
+            art_map = {a["id"]: a for a in self._odb.articulos}
+            rows = sorted(
+                [d for d in self._odb.com_compras_detalle if d["compra_id"] == cid],
+                key=lambda d: d["id"],
+            )
+            out = []
+            for d in rows:
+                a = art_map.get(d["articulo_id"], {})
+                item = dict(d)
+                item["articulo_codigo"] = a.get("codigo")
+                item["articulo_nombre"] = a.get("nombre")
+                out.append(item)
+            self._rows = out
+            return
+
+        if q.startswith("insert into com_compras_detalle"):
+            cid, aid, desc, cant, costo, sub, imp, tot = params
+            self._odb.com_compras_detalle.append(
+                {
+                    "id": self._odb.next_id("com_compras_detalle"),
+                    "compra_id": cid,
+                    "articulo_id": aid,
+                    "descripcion": desc,
+                    "cantidad": cant,
+                    "costo_unitario": costo,
+                    "subtotal": sub,
+                    "impuesto": imp,
+                    "total": tot,
+                }
+            )
+            self.rowcount = 1
+            self._rows = []
+            return
+
+        if q.startswith("insert into com_compras"):
+            (
+                eid,
+                sid,
+                ter_rol_id,
+                prov_nom,
+                consec,
+                num_fac,
+                mon_id,
+                est,
+                fc,
+                fv,
+                sub,
+                tiva,
+                tot,
+                obs,
+                uid,
+                c_at,
+                u_at,
+            ) = params
+            if any(
+                c["empresa_id"] == eid
+                and c["consecutivo"].lower() == consec.lower()
+                and c.get("deleted_at") is None
+                for c in self._odb.com_compras
+            ):
+                raise UniqueViolation("duplicate compra consecutivo")
+            new_c = {
+                "id": self._odb.next_id("com_compras"),
+                "empresa_id": eid,
+                "sucursal_id": sid,
+                "tercero_empresa_rol_id": ter_rol_id,
+                "proveedor_nombre": prov_nom,
+                "consecutivo": consec,
+                "numero_factura_proveedor": num_fac,
+                "moneda_id": mon_id,
+                "estado": est,
+                "fecha_compra": fc,
+                "fecha_vencimiento": fv,
+                "subtotal": sub,
+                "total_iva": tiva,
+                "total": tot,
+                "observaciones": obs,
+                "usuario_id": uid,
+                "created_at": c_at,
+                "updated_at": u_at,
+                "deleted_at": None,
+            }
+            self._odb.com_compras.append(new_c)
+            self._rows = [{"id": new_c["id"]}]
+            self.rowcount = 1
+            return
+
+        if q.startswith("delete from com_compras_detalle where compra_id = %s"):
+            (cid,) = params
+            before = len(self._odb.com_compras_detalle)
+            self._odb.com_compras_detalle = [
+                d for d in self._odb.com_compras_detalle if d["compra_id"] != cid
+            ]
+            self.rowcount = before - len(self._odb.com_compras_detalle)
+            self._rows = []
+            return
+
+        if q.startswith("update com_compras set"):
+            if "deleted_at = %s" in q:
+                del_at, upd_at, eid, cid = params
+                for c in self._odb.com_compras:
+                    if c["empresa_id"] == eid and c["id"] == cid and c.get("deleted_at") is None:
+                        c["deleted_at"] = del_at
+                        c["updated_at"] = upd_at
+                        self.rowcount = 1
+                        break
+                self._rows = []
+                return
+            cols = _parse_set_clause(sql)
+            eid, cid = params[-2], params[-1]
+            vals = params[:-2]
+            for c in self._odb.com_compras:
+                if c["empresa_id"] == eid and c["id"] == cid and c.get("deleted_at") is None:
+                    for col, v in zip(cols, vals):
+                        c[col] = v
+                    self.rowcount = 1
+                    break
+            self._rows = []
             return
 
         if "from inv_ubicaciones u left join sucursales s" in q:
@@ -1458,4 +1738,32 @@ def build_operacion_db() -> FakeOperacionDB:
             "updated_at": now,
         }
     ]
+
+    # Tipo de documento COMPRA para consecutivos automáticos
+    if not any(td["codigo"] == "COMPRA" for td in db.tipos_documento):
+        db.tipos_documento.append(
+            {"id": 3, "codigo": "COMPRA", "prefijo_defecto": "COM", "activo": True}
+        )
+
+    # Usuario GESTOR_COMPRAS (solo sucursal 10, sin permiso de eliminar compras)
+    pw_hash = db.usuarios[0]["password_hash"]
+    db.usuarios.append(
+        {
+            "id": 102,
+            "key": "44444444-4444-4444-8444-444444444444",
+            "empresa_id": 1,
+            "nombre_usuario": "comprador",
+            "nombres": "Camilo",
+            "apellidos": "Compras",
+            "email": "comprador@demo.co",
+            "password_hash": pw_hash,
+            "activo": True,
+            "deleted_at": None,
+            "ultimo_login_at": None,
+        }
+    )
+    db.usuario_roles.append({"usuario_id": 102, "rol_id": 6})
+    db.usuario_sucursales.append(
+        {"usuario_id": 102, "sucursal_id": 10, "empresa_id": 1, "es_principal": True}
+    )
     return db
