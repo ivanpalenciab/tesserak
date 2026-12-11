@@ -11,12 +11,13 @@ Este documento explica **cómo está diseñada y construida la aplicación** par
 | Capa | Tecnología | Versión / Detalle |
 |---|---|---|
 | **Backend** | Go + Gin + GORM | Go 1.27, `gin-gonic/gin`, `gorm.io/gorm`, driver `pgx/v5` |
+| **Servidor MCP** | Python + MCP SDK + Starlette/Uvicorn | Python 3.12+, `mcp`, `psycopg[binary,pool]`, `bcrypt` (Streamable HTTP y `stdio`, solo lectura por defecto) |
 | **Base de datos** | PostgreSQL | 14+ (Docker usa `postgres:17-alpine`) |
 | **Migraciones** | `golang-migrate/migrate/v4` | Archivos SQL embebidos en el binario (`backend/migrations`) |
 | **Autenticación** | JWT (HS256) + `bcrypt` | Implementación propia sin dependencias pesadas en `internal/auth` |
 | **Frontend** | Angular + TypeScript + SCSS | Angular 22 (componentes *standalone*, Signals, Reactive Forms) |
-| **Pruebas** | `go test` + Vitest | Pruebas HTTP/unitarias e integración en Go; Vitest en Angular |
-| **Contenedores** | Docker + Docker Compose | PostgreSQL, API Go y Frontend Angular servido con Nginx |
+| **Pruebas** | `go test` + Vitest + `pytest` | Pruebas en Go (`backend`), Vitest (`frontend`) y `pytest` (`MCP`) |
+| **Contenedores** | Docker + Docker Compose | PostgreSQL, API Go, Servidor MCP Python y Frontends Angular servidos con Nginx |
 
 ---
 
@@ -61,7 +62,13 @@ La aplicación sigue una arquitectura **monorepo cliente-servidor** con separaci
 ├── documentacion base de datos.md         # Patrones de diseño de BD y catálogo completo de tablas
 ├── diseno_base_datos.drawio               # Diagrama ER base
 ├── tesserak_modelo_corregido.drawio       # Diagrama ER actualizado (incluye CRM, Productos, Precios, Terceros, Compras, Inventarios y Ventas)
-├── docker-compose.yml                     # Orquestación completa: PostgreSQL + Backend + Frontend
+├── docker-compose.yml                     # Orquestación completa: PostgreSQL + Backend + MCP + Frontends
+│
+├── MCP/                                   # Servidor MCP en Python (ver MCP/README.md)
+│   ├── Dockerfile                         # Imagen multi-stage Python 3.12-slim con healthcheck
+│   ├── .env.example                       # Variables de entorno (MCP_ENABLE_WRITE_TOOLS=false por defecto)
+│   ├── src/tesserak_mcp/                  # Auth JWT/RBAC + 12 módulos completos con paridad frente a Go
+│   └── tests/                             # 61 pruebas pytest (unitarias, RBAC, solo lectura y HTTP E2E)
 │
 ├── backend/
 │   ├── cmd/api/main.go                    # Arranque HTTP, CORS, /health, migraciones y graceful shutdown
@@ -399,7 +406,9 @@ docker compose up -d --build
 
 Servicios levantados:
 - **Frontend:** `http://localhost:4200`
+- **Backoffice Frontend:** `http://localhost:4300`
 - **Backend API:** `http://localhost:8080/health`
+- **Servidor MCP:** `http://localhost:8090/health` (endpoint Streamable HTTP en `http://localhost:8090/mcp`, por defecto en modo solo lectura; consulta [MCP/README.md](MCP/README.md) para configuración de clientes MCP y habilitación de escritura)
 - **PostgreSQL:** `localhost:5432` (BD `tesserak`, usuario/clave `tesserak`)
 
 Para detener:

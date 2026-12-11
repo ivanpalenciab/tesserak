@@ -58,5 +58,27 @@ services:
     ports:
       - "${BACKOFFICE_FRONTEND_PORT:-4300}:80"
 
+  mcp:
+    build:
+      context: ./MCP
+      dockerfile: Dockerfile
+    container_name: tesserak-mcp
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-tesserak}:${POSTGRES_PASSWORD:-tesserak}@postgres:5432/${POSTGRES_DB:-tesserak}?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:-tesserak-dev-secret-cambiar-en-produccion}
+      MCP_TRANSPORT: ${MCP_TRANSPORT:-streamable-http}
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: 8090
+      MCP_CORS_ORIGIN: ${MCP_CORS_ORIGIN:-http://localhost:4200,http://localhost:4300}
+      MCP_ENABLE_WRITE_TOOLS: ${MCP_ENABLE_WRITE_TOOLS:-false}
+      DB_POOL_MIN_SIZE: ${DB_POOL_MIN_SIZE:-1}
+      DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-10}
+    ports:
+      - "${MCP_PORT:-8090}:8090"
+
 volumes:
   pgdata:
